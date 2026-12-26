@@ -78,6 +78,11 @@ $upsellProducts = $upsellProductsStmt->fetchAll(PDO::FETCH_ASSOC);
 $name = (string) ($orderData['name'] ?? '');
 $phone = (string) ($orderData['phone'] ?? '');
 $selectedUpsells = is_array($orderData['upsells'] ?? null) ? $orderData['upsells'] : [];
+$spam = !empty($orderResult['is_spam']) ? 'spam' : 'nospam';
+$fbp = isset($_SESSION['fbp']) ? (string) $_SESSION['fbp'] : '';
+$tiktok = isset($_SESSION['tiktok']) ? (string) $_SESSION['tiktok'] : '';
+$productId = (string) ($orderData['product_id'] ?? '');
+$productPrice = (float) ($orderData['product_price'] ?? 0);
 
 $h = static function ($value): string {
     return htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
@@ -206,6 +211,7 @@ $h = static function ($value): string {
             .btn { width: 100%; justify-content: center; }
         }
     </style>
+
 </head>
 <body>
 <main class="wrap">
@@ -380,5 +386,50 @@ document.addEventListener('DOMContentLoaded', function () {
     });
 });
 </script>
+<?php if ($isSuccess && $phone !== '' && $spam === 'nospam'): ?>
+    <?php if ($fbp !== ''): ?>
+        <!-- Meta Pixel Code -->
+        <script>
+        !function(f,b,e,v,n,t,s)
+        {if(f.fbq)return;n=f.fbq=function(){n.callMethod?
+        n.callMethod.apply(n,arguments):n.queue.push(arguments)};
+        if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';
+        n.queue=[];t=b.createElement(e);t.async=!0;
+        t.src=v;s=b.getElementsByTagName(e)[0];
+        s.parentNode.insertBefore(t,s)}(window, document, 'script',
+        'https://connect.facebook.net/en_US/fbevents.js');
+        fbq('init', <?= json_encode($fbp, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>);
+        fbq('track', 'PageView');
+        fbq('track', 'Lead');
+        </script>
+        <noscript>
+            <img height="1" width="1" style="display:none"
+                 src="https://www.facebook.com/tr?id=<?= rawurlencode($fbp); ?>&ev=PageView&noscript=1"
+                 alt="">
+        </noscript>
+        <!-- End Meta Pixel Code -->
+    <?php endif; ?>
+
+    <?php if ($tiktok !== ''): ?>
+        <!-- TikTok Pixel Code Start -->
+        <script>
+        !function (w, d, t) {
+          w.TiktokAnalyticsObject=t;var ttq=w[t]=w[t]||[];ttq.methods=["page","track","identify","instances","debug","on","off","once","ready","alias","group","enableCookie","disableCookie","holdConsent","revokeConsent","grantConsent"],ttq.setAndDefer=function(t,e){t[e]=function(){t.push([e].concat(Array.prototype.slice.call(arguments,0)))}};for(var i=0;i<ttq.methods.length;i++)ttq.setAndDefer(ttq,ttq.methods[i]);ttq.instance=function(t){for(
+          var e=ttq._i[t]||[],n=0;n<ttq.methods.length;n++)ttq.setAndDefer(e,ttq.methods[n]);return e},ttq.load=function(e,n){var r="https://analytics.tiktok.com/i18n/pixel/events.js",o=n&&n.partner;ttq._i=ttq._i||{},ttq._i[e]=[],ttq._i[e]._u=r,ttq._t=ttq._t||{},ttq._t[e]=+new Date,ttq._o=ttq._o||{},ttq._o[e]=n||{};n=document.createElement("script")
+          ;n.type="text/javascript",n.async=!0,n.src=r+"?sdkid="+e+"&lib="+t;e=document.getElementsByTagName("script")[0];e.parentNode.insertBefore(n,e)};
+
+          ttq.load(<?= json_encode($tiktok, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>);
+          ttq.page();
+          ttq.track('PlaceAnOrder', {
+              content_type: 'product',
+              content_id: <?= json_encode($productId, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>,
+              currency: 'UAH',
+              value: <?= json_encode($productPrice, JSON_PRESERVE_ZERO_FRACTION); ?>
+          });
+        }(window, document, 'ttq');
+        </script>
+        <!-- TikTok Pixel Code End -->
+    <?php endif; ?>
+<?php endif; ?>
 </body>
 </html>
