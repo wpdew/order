@@ -37,7 +37,7 @@ $tiktok = (isset($_GET['tiktok'])) ? trim($_GET['tiktok']) : '';
 $_SESSION['tiktok'] = $tiktok;
 ?>
 <!doctype html>
-<html lang="en">
+<html lang="ru">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
