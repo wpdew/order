@@ -45,6 +45,48 @@ $redirect = static function (string $tab, string $message, string $type = 'succe
     exit;
 };
 
+$uploadProductImage = static function (array $file): ?string {
+    if (($file['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
+        return null;
+    }
+
+    if (($file['error'] ?? UPLOAD_ERR_OK) !== UPLOAD_ERR_OK) {
+        throw new RuntimeException('Не вдалося завантажити файл.');
+    }
+
+    $tmpName = (string) ($file['tmp_name'] ?? '');
+    $size = (int) ($file['size'] ?? 0);
+    if ($size <= 0 || $size > 3 * 1024 * 1024) {
+        throw new RuntimeException('Максимальний розмір зображення: 3MB.');
+    }
+
+    $finfo = new finfo(FILEINFO_MIME_TYPE);
+    $mime = $finfo->file($tmpName);
+    $allowed = [
+        'image/jpeg' => 'jpg',
+        'image/png' => 'png',
+        'image/webp' => 'webp',
+        'image/gif' => 'gif',
+    ];
+
+    if (!$mime || !isset($allowed[$mime])) {
+        throw new RuntimeException('Дозволені формати: JPG, PNG, WEBP, GIF.');
+    }
+
+    $uploadDirAbs = __DIR__ . '/razom-data/uploads';
+    if (!is_dir($uploadDirAbs)) {
+        mkdir($uploadDirAbs, 0775, true);
+    }
+
+    $filename = date('Ymd_His') . '_' . bin2hex(random_bytes(4)) . '.' . $allowed[$mime];
+    $destination = $uploadDirAbs . '/' . $filename;
+    if (!move_uploaded_file($tmpName, $destination)) {
+        throw new RuntimeException('Не вдалося зберегти файл.');
+    }
+
+    return 'razom-data/uploads/' . $filename;
+};
+
 $isAuth = (int) $_SESSION['razom_admin_user_id'] > 0;
 
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
@@ -153,6 +195,10 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             $isActive = isset($_POST['is_active']) ? 1 : 0;
             $isRazom = isset($_POST['is_razom']) ? 1 : 0;
             $sortOrder = (int) ($_POST['sort_order'] ?? 0);
+            $uploadedImage = $uploadProductImage($_FILES['image_upload'] ?? []);
+            if ($uploadedImage !== null) {
+                $image = $uploadedImage;
+            }
 
             if ($name === '' || $image === '') {
                 $errors[] = 'Для товару обовʼязкові назва та зображення.';
@@ -179,10 +225,17 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             $oldPrice = (float) ($_POST['old_price'] ?? 0);
             $newPrice = (float) ($_POST['new_price'] ?? 0);
             $image = trim((string) ($_POST['image'] ?? ''));
+            $currentImage = trim((string) ($_POST['current_image'] ?? ''));
             $description = trim((string) ($_POST['description'] ?? ''));
             $isActive = isset($_POST['is_active']) ? 1 : 0;
             $isRazom = isset($_POST['is_razom']) ? 1 : 0;
             $sortOrder = (int) ($_POST['sort_order'] ?? 0);
+            $uploadedImage = $uploadProductImage($_FILES['image_upload'] ?? []);
+            if ($uploadedImage !== null) {
+                $image = $uploadedImage;
+            } elseif ($image === '') {
+                $image = $currentImage;
+            }
 
             if ($id <= 0 || $name === '' || $image === '') {
                 $errors[] = 'Невірні дані для оновлення товару.';
@@ -263,7 +316,8 @@ $h = static function ($value): string {
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     <style>
         body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f4f7fb; color: #1b1f24; margin: 0; }
-        .container { max-width: 1080px; margin: 24px auto; padding: 0 16px 32px; }
+        .auth-card .row{display: grid;grid-template-columns: 1fr;gap: 12px;}
+		.container { max-width: 1080px; margin: 24px auto; padding: 0 16px 32px; }
         .card { background: #fff; border-radius: 12px; border: 1px solid #d9e0ea; padding: 16px; margin-bottom: 16px; }
         .card-header { background: #fff; border-radius: 12px; border: 1px solid #d9e0ea; padding: 10px 15px 10px 20px; margin-bottom: 16px; }
         .admin-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
@@ -284,7 +338,8 @@ $h = static function ($value): string {
         .tab-panel.active { display: block; }
         .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
         label { display: block; font-size: 14px; margin-bottom: 4px; }
-        input[type="text"], input[type="password"], input[type="email"], textarea { width: 100%; box-sizing: border-box; border: 1px solid #c8d3e3; border-radius: 8px; padding: 10px; }
+        input[type="text"], input[type="password"], input[type="email"], input[type="number"], input[type="file"], textarea { width: 100%; box-sizing: border-box; border: 1px solid #c8d3e3; border-radius: 8px; padding: 10px; background:#fff; }
+        input[type="file"] { padding: 8px; }
         .field-with-toggle { position: relative; }
         .field-with-toggle input { padding-right: 100px; }
         .toggle-visibility-btn { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); background: transparent; border: none; color: #6b7280; cursor: pointer; padding: 4px 12px; font-size: 13px; }
@@ -587,6 +642,31 @@ $h = static function ($value): string {
                                     <?php endif; ?>
                                 </td>
                                 <td>
+                                    <button
+                                        type="button"
+                                        class="secondary js-view-order"
+                                        data-id="<?= (int) $order['id']; ?>"
+                                        data-created-at="<?= $h($order['created_at'] ?? ''); ?>"
+                                        data-name="<?= $h($order['name'] ?? ''); ?>"
+                                        data-phone="<?= $h($order['phone'] ?? ''); ?>"
+                                        data-product-title="<?= $h($order['product_title'] ?? ''); ?>"
+                                        data-product-price="<?= $h($order['product_price'] ?? ''); ?>"
+                                        data-count="<?= (int) ($order['count'] ?? 0); ?>"
+                                        data-total-sum="<?= $h($order['total_sum'] ?? ''); ?>"
+                                        data-comment="<?= $h($order['comment'] ?? ''); ?>"
+                                        data-payment="<?= $h($order['payment'] ?? ''); ?>"
+                                        data-delivery="<?= $h($order['delivery'] ?? ''); ?>"
+                                        data-delivery-adress="<?= $h($order['delivery_adress'] ?? ''); ?>"
+                                        data-ip="<?= $h($order['ip_address'] ?? ''); ?>"
+                                        data-user-agent="<?= $h($order['user_agent'] ?? ''); ?>"
+                                        data-utm-source="<?= $h($order['utm_source'] ?? ''); ?>"
+                                        data-utm-medium="<?= $h($order['utm_medium'] ?? ''); ?>"
+                                        data-utm-campaign="<?= $h($order['utm_campaign'] ?? ''); ?>"
+                                        data-utm-term="<?= $h($order['utm_term'] ?? ''); ?>"
+                                        data-utm-content="<?= $h($order['utm_content'] ?? ''); ?>"
+                                        data-upsells="<?= $h($order['upsells'] ?? ''); ?>"
+                                    ><i class="fas fa-eye"></i></button>
+
                                     <form method="post" class="inline" onsubmit="return confirm('Видалити замовлення?');">
                                         <input type="hidden" name="csrf_token" value="<?= $h($csrf); ?>">
                                         <input type="hidden" name="action" value="delete_order">
@@ -702,7 +782,7 @@ $h = static function ($value): string {
                             <button type="button" class="secondary js-close-modal"><i class="fas fa-times"></i></button>
                         </div>
                     </div>
-                    <form id="create-product-form" method="post">
+                    <form id="create-product-form" method="post" enctype="multipart/form-data">
                         <input type="hidden" name="csrf_token" value="<?= $h($csrf); ?>">
                         <input type="hidden" name="action" value="add_product">
                         <input type="hidden" name="active_tab" value="products-tab">
@@ -729,7 +809,11 @@ $h = static function ($value): string {
                                 </div>
                                 <div>
                                     <label>Фото (URL/шлях)</label>
-                                    <input type="text" name="image" required placeholder="https://... або images/up1.webp">
+                                    <input type="text" name="image" placeholder="https://... або images/up1.webp">
+                                </div>
+                                <div>
+                                    <label>Завантажити фото</label>
+                                    <input type="file" name="image_upload" id="create-image-upload" accept="image/*">
                                 </div>
                             </div>
                             <div>
@@ -764,11 +848,12 @@ $h = static function ($value): string {
                         </div>
                     </div>
 
-                    <form method="post" id="edit-form">
+                    <form method="post" id="edit-form" enctype="multipart/form-data">
                         <input type="hidden" name="csrf_token" value="<?= $h($csrf); ?>">
                         <input type="hidden" name="action" value="update_product">
                         <input type="hidden" name="active_tab" value="products-tab">
                         <input type="hidden" name="id" id="edit-id" value="">
+                        <input type="hidden" name="current_image" id="edit-current-image" value="">
 
                         <div class="row">
                             <div>
@@ -792,7 +877,11 @@ $h = static function ($value): string {
                                 </div>
                                 <div>
                                     <label>Фото (URL/шлях)</label>
-                                    <input type="text" name="image" id="edit-image" required>
+                                    <input type="text" name="image" id="edit-image">
+                                </div>
+                                <div>
+                                    <label>Завантажити нове фото</label>
+                                    <input type="file" name="image_upload" id="edit-image-upload" accept="image/*">
                                 </div>
                                 <div class="edit-image-preview">
                                     <img id="edit-preview" class="preview" src="" alt="preview">
@@ -818,6 +907,73 @@ $h = static function ($value): string {
                             </div>
                         </div>
                     </form>
+                </div>
+            </div>
+
+            <div class="modal-backdrop" id="view-order-modal">
+                <div class="modal-card" style="max-width: 760px;">
+                    <div class="modal-header">
+                        <h3>Перегляд замовлення <span id="view-order-id"></span></h3>
+                        <div class="modal-header-actions">
+                            <button type="button" class="secondary js-close-modal"><i class="fas fa-times"></i></button>
+                        </div>
+                    </div>
+                    <div class="row">
+                        <div>
+                            <label>Дата</label>
+                            <input type="text" id="view-created-at" readonly>
+                        </div>
+                        <div>
+                            <label>Клієнт</label>
+                            <input type="text" id="view-name" readonly>
+                        </div>
+                        <div>
+                            <label>Телефон</label>
+                            <input type="text" id="view-phone" readonly>
+                        </div>
+                        <div>
+                            <label>IP</label>
+                            <input type="text" id="view-ip" readonly>
+                        </div>
+                        <div>
+                            <label>Товар</label>
+                            <input type="text" id="view-product-title" readonly>
+                        </div>
+                        <div>
+                            <label>Ціна / Кількість / Сума</label>
+                            <input type="text" id="view-pricing" readonly>
+                        </div>
+                    </div>
+                    <div style="margin-top: 12px;">
+                        <label>Коментар</label>
+                        <textarea id="view-comment" rows="3" readonly></textarea>
+                    </div>
+                    <div class="row" style="margin-top: 12px;">
+                        <div>
+                            <label>Оплата</label>
+                            <input type="text" id="view-payment" readonly>
+                        </div>
+                        <div>
+                            <label>Доставка</label>
+                            <input type="text" id="view-delivery" readonly>
+                        </div>
+                    </div>
+                    <div style="margin-top: 12px;">
+                        <label>Адреса доставки</label>
+                        <input type="text" id="view-delivery-adress" readonly>
+                    </div>
+                    <div style="margin-top: 12px;">
+                        <label>UTM</label>
+                        <textarea id="view-utms" rows="3" readonly></textarea>
+                    </div>
+                    <div style="margin-top: 12px;">
+                        <label>Допродажі</label>
+                        <div id="view-upsells" class="muted" style="padding:10px;border:1px solid #e4e7ec;border-radius:8px;min-height:44px;background:#fff;white-space:pre-line;"></div>
+                    </div>
+                    <div style="margin-top: 12px;">
+                        <label>User-Agent</label>
+                        <textarea id="view-user-agent" rows="2" readonly></textarea>
+                    </div>
                 </div>
             </div>
         </div>
@@ -869,11 +1025,13 @@ $h = static function ($value): string {
     (function () {
         var createModal = document.getElementById('create-modal');
         var editModal = document.getElementById('edit-modal');
+        var viewOrderModal = document.getElementById('view-order-modal');
         var openCreateBtn = document.getElementById('open-create-modal');
 
         function closeAll() {
             if (createModal) createModal.classList.remove('open');
             if (editModal) editModal.classList.remove('open');
+            if (viewOrderModal) viewOrderModal.classList.remove('open');
         }
 
         if (openCreateBtn && createModal) {
@@ -888,11 +1046,34 @@ $h = static function ($value): string {
             });
         }
 
+        var createForm = document.getElementById('create-product-form');
+        if (createForm) {
+            createForm.addEventListener('submit', function (event) {
+                var imageUrl = createForm.querySelector('input[name="image"]');
+                var imageUpload = document.getElementById('create-image-upload');
+                var hasUrl = !!(imageUrl && imageUrl.value.trim() !== '');
+                var hasFile = !!(imageUpload && imageUpload.files && imageUpload.files.length > 0);
+
+                if (!hasUrl && !hasFile) {
+                    if (imageUrl) {
+                        imageUrl.setCustomValidity('Вкажіть URL фото або завантажте файл.');
+                        imageUrl.reportValidity();
+                    }
+                    event.preventDefault();
+                    return;
+                }
+
+                if (imageUrl) {
+                    imageUrl.setCustomValidity('');
+                }
+            });
+        }
+
         document.querySelectorAll('.js-close-modal').forEach(function (btn) {
             btn.addEventListener('click', closeAll);
         });
 
-        [createModal, editModal].forEach(function (modal) {
+        [createModal, editModal, viewOrderModal].forEach(function (modal) {
             if (!modal) return;
             modal.addEventListener('click', function (event) {
                 if (event.target === modal) {
@@ -916,12 +1097,75 @@ $h = static function ($value): string {
 
                 var imagePath = button.getAttribute('data-image') || '';
                 document.getElementById('edit-image').value = imagePath;
+                document.getElementById('edit-current-image').value = imagePath;
                 document.getElementById('edit-preview').src = imagePath;
                 document.getElementById('edit-image-path').textContent = imagePath;
 
                 editModal.classList.add('open');
-            }
+            });
         });
+
+        document.querySelectorAll('.js-view-order').forEach(function (button) {
+            button.addEventListener('click', function () {
+                if (!viewOrderModal) return;
+
+                var data = button.dataset;
+                var idText = data.id ? ('#' + data.id) : '';
+                document.getElementById('view-order-id').textContent = idText;
+                document.getElementById('view-created-at').value = data.createdAt || '';
+                document.getElementById('view-name').value = data.name || '';
+                document.getElementById('view-phone').value = data.phone || '';
+                document.getElementById('view-ip').value = data.ip || '';
+                document.getElementById('view-product-title').value = data.productTitle || '';
+                document.getElementById('view-pricing').value = (data.productPrice || '0') + ' грн / ' + (data.count || '0') + ' шт / ' + (data.totalSum || '0') + ' грн';
+                document.getElementById('view-comment').value = data.comment || '';
+                document.getElementById('view-payment').value = data.payment || '';
+                document.getElementById('view-delivery').value = data.delivery || '';
+                document.getElementById('view-delivery-adress').value = data.deliveryAdress || '';
+                document.getElementById('view-user-agent').value = data.userAgent || '';
+
+                var utmParts = [];
+                if (data.utmSource) utmParts.push('utm_source: ' + data.utmSource);
+                if (data.utmMedium) utmParts.push('utm_medium: ' + data.utmMedium);
+                if (data.utmCampaign) utmParts.push('utm_campaign: ' + data.utmCampaign);
+                if (data.utmTerm) utmParts.push('utm_term: ' + data.utmTerm);
+                if (data.utmContent) utmParts.push('utm_content: ' + data.utmContent);
+                document.getElementById('view-utms').value = utmParts.join('\n');
+
+                var upsellsEl = document.getElementById('view-upsells');
+                var upsellsRaw = data.upsells || '';
+                var upsellsText = 'Немає';
+                if (upsellsRaw) {
+                    try {
+                        var parsed = JSON.parse(upsellsRaw);
+                        if (Array.isArray(parsed) && parsed.length) {
+                            upsellsText = parsed.map(function (item) {
+                                var nm = (item && item.name) ? item.name : '';
+                                var pr = (item && item.price) ? item.price : '0';
+                                var ct = (item && item.count) ? item.count : 1;
+                                return '• ' + nm + ' — ' + pr + ' грн x' + ct;
+                            }).join('\n');
+                        }
+                    } catch (e) {
+                        upsellsText = upsellsRaw;
+                    }
+                }
+                upsellsEl.textContent = upsellsText;
+
+                viewOrderModal.classList.add('open');
+            });
+        });
+
+        var editUpload = document.getElementById('edit-image-upload');
+        if (editUpload) {
+            editUpload.addEventListener('change', function () {
+                if (!editUpload.files || !editUpload.files[0]) return;
+                var file = editUpload.files[0];
+                var blobUrl = URL.createObjectURL(file);
+                document.getElementById('edit-preview').src = blobUrl;
+                document.getElementById('edit-image-path').textContent = file.name;
+            });
+        }
     })();
 </script>
 </body>
