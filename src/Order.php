@@ -128,6 +128,19 @@ class Order
 				),
 			);
 
+        if (!empty($dataarray['upsells']) && is_array($dataarray['upsells'])) {
+            foreach ($dataarray['upsells'] as $upsell) {
+                if (!is_array($upsell)) {
+                    continue;
+                }
+                $products_list[] = [
+                    'product_id' => $upsell['id'] ?? '',
+                    'price' => $upsell['price'] ?? 0,
+                    'count' => $upsell['count'] ?? 1,
+                ];
+            }
+        }
+
         $products = urlencode(serialize($products_list));
         $sender = urlencode(serialize($_SERVER));
         $data = [
@@ -251,6 +264,23 @@ class Order
             "discount" => "",
             "sku" => ""
         ]];
+
+        if (!empty($data['upsells']) && is_array($data['upsells'])) {
+            foreach ($data['upsells'] as $upsell) {
+                if (!is_array($upsell)) {
+                    continue;
+                }
+                $products[] = [
+                    'id' => $upsell['id'] ?? '',
+                    'name' => $upsell['name'] ?? '',
+                    'costPerItem' => $upsell['price'] ?? 0,
+                    'amount' => $upsell['count'] ?? 1,
+                    'description' => '',
+                    'discount' => '',
+                    'sku' => '',
+                ];
+            }
+        }
 
         $payload = [
             "form" => $token,

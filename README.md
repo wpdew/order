@@ -49,6 +49,8 @@ Example data (SQLite) will be created automatically in:
 
 - `examples/razom-data/.secure/razom_database.db`
 
+In the admin panel, first add products in **Товари** tab and mark **Показувати в блоці «Разом»** — then [index.php](/Users/aleks/WORK_PROJECT/GITHUB/ogderclass/examples/index.php) will show upsell block and submit selected upsells in `upsells` payload.
+
 ## 1) Base `Order` class usage
 
 ```php

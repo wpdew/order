@@ -9,6 +9,7 @@ use Wpdew\Order\Razom\Storage;
 session_start();
 
 $storage = new Storage(__DIR__ . '/razom-data');
+$pdo = $storage->db();
 
 if (!isset($_SESSION['razom_csrf']) || !is_string($_SESSION['razom_csrf']) || $_SESSION['razom_csrf'] === '') {
     $_SESSION['razom_csrf'] = bin2hex(random_bytes(16));
@@ -143,6 +144,75 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         } elseif ($action === 'delete_order') {
             $storage->deleteOrder((int) ($_POST['id'] ?? 0));
             $redirect('orders-tab', 'Замовлення видалено.');
+        } elseif ($action === 'add_product') {
+            $name = trim((string) ($_POST['name'] ?? ''));
+            $oldPrice = (float) ($_POST['old_price'] ?? 0);
+            $newPrice = (float) ($_POST['new_price'] ?? 0);
+            $image = trim((string) ($_POST['image'] ?? ''));
+            $description = trim((string) ($_POST['description'] ?? ''));
+            $isActive = isset($_POST['is_active']) ? 1 : 0;
+            $isRazom = isset($_POST['is_razom']) ? 1 : 0;
+            $sortOrder = (int) ($_POST['sort_order'] ?? 0);
+
+            if ($name === '' || $image === '') {
+                $errors[] = 'Для товару обовʼязкові назва та зображення.';
+            } else {
+                $stmt = $pdo->prepare(
+                    'INSERT INTO upsale_products (name, old_price, new_price, image, description, is_active, is_razom, sort_order, created_at, updated_at)
+                     VALUES (:name, :old_price, :new_price, :image, :description, :is_active, :is_razom, :sort_order, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)'
+                );
+                $stmt->execute([
+                    ':name' => $name,
+                    ':old_price' => $oldPrice,
+                    ':new_price' => $newPrice,
+                    ':image' => $image,
+                    ':description' => $description,
+                    ':is_active' => $isActive,
+                    ':is_razom' => $isRazom,
+                    ':sort_order' => $sortOrder,
+                ]);
+                $redirect('products-tab', 'Товар додано.');
+            }
+        } elseif ($action === 'update_product') {
+            $id = (int) ($_POST['id'] ?? 0);
+            $name = trim((string) ($_POST['name'] ?? ''));
+            $oldPrice = (float) ($_POST['old_price'] ?? 0);
+            $newPrice = (float) ($_POST['new_price'] ?? 0);
+            $image = trim((string) ($_POST['image'] ?? ''));
+            $description = trim((string) ($_POST['description'] ?? ''));
+            $isActive = isset($_POST['is_active']) ? 1 : 0;
+            $isRazom = isset($_POST['is_razom']) ? 1 : 0;
+            $sortOrder = (int) ($_POST['sort_order'] ?? 0);
+
+            if ($id <= 0 || $name === '' || $image === '') {
+                $errors[] = 'Невірні дані для оновлення товару.';
+            } else {
+                $stmt = $pdo->prepare(
+                    'UPDATE upsale_products
+                     SET name = :name, old_price = :old_price, new_price = :new_price, image = :image, description = :description,
+                         is_active = :is_active, is_razom = :is_razom, sort_order = :sort_order, updated_at = CURRENT_TIMESTAMP
+                     WHERE id = :id'
+                );
+                $stmt->execute([
+                    ':id' => $id,
+                    ':name' => $name,
+                    ':old_price' => $oldPrice,
+                    ':new_price' => $newPrice,
+                    ':image' => $image,
+                    ':description' => $description,
+                    ':is_active' => $isActive,
+                    ':is_razom' => $isRazom,
+                    ':sort_order' => $sortOrder,
+                ]);
+                $redirect('products-tab', 'Товар оновлено.');
+            }
+        } elseif ($action === 'delete_product') {
+            $id = (int) ($_POST['id'] ?? 0);
+            if ($id > 0) {
+                $stmt = $pdo->prepare('DELETE FROM upsale_products WHERE id = :id');
+                $stmt->execute([':id' => $id]);
+                $redirect('products-tab', 'Товар видалено.');
+            }
         } elseif ($action === 'update_admin') {
             $admin = $storage->getCurrentAdmin();
             if (!$admin) {
@@ -170,6 +240,15 @@ $integrations = $isAuth ? $storage->getIntegrations() : [];
 $blockedIps = $isAuth ? $storage->getBlockedIps() : [];
 $orders = $isAuth ? $storage->getOrders(100, 0) : [];
 $admin = $isAuth ? $storage->getCurrentAdmin() : null;
+$products = [];
+if ($isAuth) {
+    $productsStmt = $pdo->query(
+        'SELECT id, name, old_price, new_price, image, description, is_active, is_razom, sort_order
+         FROM upsale_products
+         ORDER BY sort_order ASC, id ASC'
+    );
+    $products = $productsStmt->fetchAll();
+}
 
 $h = static function ($value): string {
     return htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
@@ -274,10 +353,125 @@ $h = static function ($value): string {
     <?php else: ?>
         <div class="card">
             <div class="tabs">
+                <button class="tab-btn" type="button" data-tab-target="products-tab">Товари</button>
                 <button class="tab-btn" type="button" data-tab-target="integrations-tab">Інтеграції</button>
                 <button class="tab-btn" type="button" data-tab-target="orders-tab">Замовлення</button>
                 <button class="tab-btn" type="button" data-tab-target="blocked-ips-tab">Блок IP</button>
                 <button class="tab-btn" type="button" data-tab-target="admin-tab">Профіль</button>
+            </div>
+
+            <div id="products-tab" class="tab-panel">
+                <h2>Товари</h2>
+
+                <div class="card" style="margin-bottom:16px;">
+                    <h3>Додати товар</h3>
+                    <form method="post">
+                        <input type="hidden" name="csrf_token" value="<?= $h($csrf); ?>">
+                        <input type="hidden" name="action" value="add_product">
+                        <input type="hidden" name="active_tab" value="products-tab">
+
+                        <div class="row">
+                            <div>
+                                <label>Назва</label>
+                                <input type="text" name="name" required>
+                            </div>
+                            <div>
+                                <label>Зображення (URL/шлях)</label>
+                                <input type="text" name="image" required placeholder="https://... або images/up1.webp">
+                            </div>
+                        </div>
+                        <div class="row" style="margin-top:12px;">
+                            <div>
+                                <label>Стара ціна</label>
+                                <input type="text" name="old_price" value="298">
+                            </div>
+                            <div>
+                                <label>Нова ціна</label>
+                                <input type="text" name="new_price" value="199">
+                            </div>
+                        </div>
+                        <div class="row" style="margin-top:12px;">
+                            <div>
+                                <label>Sort order</label>
+                                <input type="text" name="sort_order" value="0">
+                            </div>
+                            <div style="display:flex;align-items:end;gap:12px;">
+                                <label style="display:flex;align-items:center;gap:8px;"><input type="checkbox" name="is_active" checked> Допродаж активний</label>
+                                <label style="display:flex;align-items:center;gap:8px;"><input type="checkbox" name="is_razom" checked> Показувати в блоці «Разом»</label>
+                            </div>
+                        </div>
+                        <div style="margin-top:12px;">
+                            <label>Опис (HTML дозволений)</label>
+                            <textarea name="description" rows="3"></textarea>
+                        </div>
+                        <div class="actions" style="margin-top:12px;">
+                            <button type="submit"><i class="fas fa-plus" style="padding-right:10px;"></i>Додати товар</button>
+                        </div>
+                    </form>
+                </div>
+
+                <?php if (!$products): ?>
+                    <p class="muted">Поки немає товарів.</p>
+                <?php else: ?>
+                    <table>
+                        <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Фото</th>
+                            <th>Назва</th>
+                            <th>Ціни</th>
+                            <th>Статус</th>
+                            <th>Sort</th>
+                            <th>Опис</th>
+                            <th>Дії</th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        <?php foreach ($products as $product): ?>
+                            <tr>
+                                <td>#<?= (int) $product['id']; ?></td>
+                                <td>
+                                    <img src="<?= $h($product['image']); ?>" alt="" style="width:64px;height:64px;object-fit:cover;border-radius:8px;border:1px solid #d0d7e2;">
+                                </td>
+                                <td><?= $h($product['name']); ?></td>
+                                <td>
+                                    <div><s><?= $h($product['old_price']); ?> грн</s></div>
+                                    <strong><?= $h($product['new_price']); ?> грн</strong>
+                                </td>
+                                <td>
+                                    <?php if ((int) $product['is_active'] === 1): ?><span class="status-badge">Допродаж</span><?php endif; ?>
+                                    <?php if ((int) $product['is_razom'] === 1): ?><span class="status-badge" style="margin-left:4px;">Разом</span><?php endif; ?>
+                                </td>
+                                <td><?= (int) $product['sort_order']; ?></td>
+                                <td><span class="muted"><?= $h(substr(strip_tags((string) $product['description']), 0, 80)); ?></span></td>
+                                <td>
+                                    <button
+                                        type="button"
+                                        class="secondary js-open-product-edit"
+                                        data-id="<?= (int) $product['id']; ?>"
+                                        data-name="<?= $h($product['name']); ?>"
+                                        data-image="<?= $h($product['image']); ?>"
+                                        data-old-price="<?= $h($product['old_price']); ?>"
+                                        data-new-price="<?= $h($product['new_price']); ?>"
+                                        data-sort-order="<?= (int) $product['sort_order']; ?>"
+                                        data-description="<?= $h($product['description'] ?? ''); ?>"
+                                        data-is-active="<?= (int) $product['is_active']; ?>"
+                                        data-is-razom="<?= (int) $product['is_razom']; ?>"
+                                    ><i class="fas fa-pen"></i></button>
+
+                                    <form method="post" class="inline" style="margin-top:8px;" onsubmit="return confirm('Видалити товар?');">
+                                        <input type="hidden" name="csrf_token" value="<?= $h($csrf); ?>">
+                                        <input type="hidden" name="action" value="delete_product">
+                                        <input type="hidden" name="active_tab" value="products-tab">
+                                        <input type="hidden" name="id" value="<?= (int) $product['id']; ?>">
+                                        <button class="danger" type="submit"><i class="fas fa-trash"></i></button>
+                                    </form>
+                                </td>
+                            </tr>
+                        <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                <?php endif; ?>
             </div>
 
             <div id="integrations-tab" class="tab-panel">
@@ -529,6 +723,59 @@ $h = static function ($value): string {
                     </form>
                 <?php endif; ?>
             </div>
+
+            <div id="product-edit-modal" style="position:fixed;inset:0;background:rgba(15,23,42,.6);display:none;align-items:center;justify-content:center;z-index:999;">
+                <div style="width:min(720px,94vw);max-height:92vh;overflow:auto;background:#fff;border-radius:12px;border:1px solid #d9e0ea;padding:16px;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+                        <h3 style="margin:0;">Редагувати товар</h3>
+                        <button type="button" class="secondary" onclick="closeProductEditModal()">Закрити</button>
+                    </div>
+                    <form method="post">
+                        <input type="hidden" name="csrf_token" value="<?= $h($csrf); ?>">
+                        <input type="hidden" name="action" value="update_product">
+                        <input type="hidden" name="active_tab" value="products-tab">
+                        <input type="hidden" name="id" id="edit-product-id" value="">
+
+                        <div class="row">
+                            <div>
+                                <label>Назва</label>
+                                <input type="text" name="name" id="edit-product-name" required>
+                            </div>
+                            <div>
+                                <label>Зображення (URL/шлях)</label>
+                                <input type="text" name="image" id="edit-product-image" required>
+                            </div>
+                        </div>
+                        <div class="row" style="margin-top:12px;">
+                            <div>
+                                <label>Стара ціна</label>
+                                <input type="text" name="old_price" id="edit-product-old-price">
+                            </div>
+                            <div>
+                                <label>Нова ціна</label>
+                                <input type="text" name="new_price" id="edit-product-new-price">
+                            </div>
+                        </div>
+                        <div class="row" style="margin-top:12px;">
+                            <div>
+                                <label>Sort order</label>
+                                <input type="text" name="sort_order" id="edit-product-sort-order">
+                            </div>
+                            <div style="display:flex;align-items:end;gap:12px;">
+                                <label style="display:flex;align-items:center;gap:8px;"><input type="checkbox" name="is_active" id="edit-product-is-active"> Допродаж активний</label>
+                                <label style="display:flex;align-items:center;gap:8px;"><input type="checkbox" name="is_razom" id="edit-product-is-razom"> Показувати в блоці «Разом»</label>
+                            </div>
+                        </div>
+                        <div style="margin-top:12px;">
+                            <label>Опис (HTML дозволений)</label>
+                            <textarea name="description" rows="4" id="edit-product-description"></textarea>
+                        </div>
+                        <div class="actions" style="margin-top:12px;">
+                            <button type="submit"><i class="fas fa-save" style="padding-right:10px;"></i>Зберегти</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
         </div>
     <?php endif; ?>
 </div>
@@ -573,6 +820,38 @@ $h = static function ($value): string {
             input.type = 'password';
             button.textContent = 'Показати';
         }
+    }
+
+    (function () {
+        var modal = document.getElementById('product-edit-modal');
+        var editButtons = document.querySelectorAll('.js-open-product-edit');
+        if (!modal || !editButtons.length) return;
+
+        editButtons.forEach(function (button) {
+            button.addEventListener('click', function () {
+                document.getElementById('edit-product-id').value = button.getAttribute('data-id') || '';
+                document.getElementById('edit-product-name').value = button.getAttribute('data-name') || '';
+                document.getElementById('edit-product-image').value = button.getAttribute('data-image') || '';
+                document.getElementById('edit-product-old-price').value = button.getAttribute('data-old-price') || '';
+                document.getElementById('edit-product-new-price').value = button.getAttribute('data-new-price') || '';
+                document.getElementById('edit-product-sort-order').value = button.getAttribute('data-sort-order') || '0';
+                document.getElementById('edit-product-description').value = button.getAttribute('data-description') || '';
+                document.getElementById('edit-product-is-active').checked = button.getAttribute('data-is-active') === '1';
+                document.getElementById('edit-product-is-razom').checked = button.getAttribute('data-is-razom') === '1';
+                modal.style.display = 'flex';
+            });
+        });
+
+        modal.addEventListener('click', function (event) {
+            if (event.target === modal) {
+                closeProductEditModal();
+            }
+        });
+    })();
+
+    function closeProductEditModal() {
+        var modal = document.getElementById('product-edit-modal');
+        if (modal) modal.style.display = 'none';
     }
 </script>
 </body>
