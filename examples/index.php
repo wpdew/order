@@ -15,6 +15,26 @@ $stmt = $pdo->query(
      ORDER BY sort_order ASC, id ASC'
 );
 $razomProducts = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+session_start();
+$price_old = '1598';
+$price_new = '799';
+$discount = round((($price_old - $price_new) / $price_old) * 100);
+$price_new2 = round($price_new - ($price_new*0.05)); // -5%
+$price_new3 = round($price_new - ($price_new*0.1)); // -10%
+$price_new4 = round($price_new - ($price_new*0.15)); // -15%
+//$price_new3 = round($price_new * 2) / 3; // 1+1=3
+//$price_new6 = round($price_new * 4) / 6; // 2+2=6
+
+//$formatted_price_new = number_format($price_new, 0, '.', '&nbsp;');
+//$formatted_price_old = number_format($price_old, 0, '.', '&nbsp;');
+
+$product_id = '5';
+$fbp = (isset($_GET['fbp'])) ? trim($_GET['fbp']) : '';
+$_SESSION['fbp'] = $fbp;
+
+$tiktok = (isset($_GET['tiktok'])) ? trim($_GET['tiktok']) : '';
+$_SESSION['tiktok'] = $tiktok;
 ?>
 <!doctype html>
 <html lang="en">
@@ -46,9 +66,12 @@ $razomProducts = $stmt->fetchAll(PDO::FETCH_ASSOC);
     <form method="post" action="order.php">
         <input type="hidden" name="type" value="offer">
         <input type="hidden" name="product" value="Demo product">
-        <input type="hidden" name="product_id" value="5">
+		<input type="hidden" name="product_price" id="product_price"  value="<?= $price_new; ?>" hidden="hidden" />
+        <input type="hidden" name="product_id" value="<?= $product_id ?>">
+		<input type="hidden" name="count" value="1">
         <input type="hidden" name="payment" value="4">
         <input type="hidden" name="delivery" value="1">
+		<input type="hidden" name="fbp" id="fbp"  value="<?= $fbp; ?>" hidden="hidden" />
         <input type="hidden" name="upsells" id="upsells-field" value="[]">
 
         <label>
@@ -62,22 +85,14 @@ $razomProducts = $stmt->fetchAll(PDO::FETCH_ASSOC);
         </label>
 
         <label>
-            Price
-            <input name="product_price" id="base-price" value="699" required>
-        </label>
-
-        <label>
             Count
-            <select name="count">
-                <option value="1">1</option>
-                <option value="2">2</option>
-                <option value="3">3</option>
+            <select name="comment" required>
+                <option value="" selected disabled>Оберіть кількість</option>
+				<option value="1 шт" data-productid="<?= $product_id; ?>" data-count="1" data-prise="<?= $price_new; ?>">1 шт - <?= $price_new; ?>грн</option>
+				<option value="2 шт" data-productid="<?= $product_id; ?>" data-count="2" data-prise="<?= $price_new2; ?>">2 шт - <?= round($price_new2 *2); ?>грн (-5% знижки)</option>
+				<option value="3 шт" data-productid="<?= $product_id; ?>" data-count="3" data-prise="<?= $price_new3; ?>">3 шт - <?= round($price_new3 *3); ?>грн (-10% знижки)</option>
+				<option value="4 шт" data-productid="<?= $product_id; ?>" data-count="4" data-prise="<?= $price_new4; ?>">4 шт - <?= round($price_new4 *4); ?>грн (-15% знижки)</option>
             </select>
-        </label>
-
-        <label>
-            Comment
-            <input name="comment" placeholder="Optional">
         </label>
 
         <?php if (!empty($razomProducts)): ?>
@@ -108,9 +123,32 @@ $razomProducts = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
         <button type="submit">Submit order</button>
     </form>
-    <p class="hint">Form submits to <code>examples/order.php</code>, which uses the Razom processor.</p>
+    
 </main>
+
+
 <script>
+
+	const commentSelect = document.querySelector('select[name="comment"]');
+
+	if (commentSelect) {
+	commentSelect.addEventListener('change', function () {
+		const selectedOption = this.options[this.selectedIndex];
+		if (!selectedOption) return;
+
+		const { count, prise, productid } = selectedOption.dataset;
+
+		const countInput = document.querySelector('input[name="count"]');
+		const priceInput = document.querySelector('input[name="product_price"]');
+		const productIdInput = document.querySelector('input[name="product_id"]');
+
+		if (countInput) countInput.value = count ?? '';
+		if (priceInput) priceInput.value = prise ?? '';
+		if (productIdInput) productIdInput.value = productid ?? '';
+	});
+	}
+
+	
     (function () {
         var checkboxes = document.querySelectorAll('.upsell-checkbox');
         var upsellsField = document.getElementById('upsells-field');
