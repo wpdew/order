@@ -268,7 +268,7 @@ You can still use namespaced classes directly.
 
 ## 9) If move class to root 
 
-Change index end admin 
+Change index.php, order.php and admin.php to use root autoload 
 
 ```php
 require dirname(__DIR__) . '/vendor/autoload.php';
