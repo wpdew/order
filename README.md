@@ -2,7 +2,7 @@
 
 This class is designed to handle order processing, including sending order details to Telegram and other CRM systems. It includes methods for greeting the user, sending messages to Telegram, and handling various CRM integrations.
 
-### param
+### param 
 ```php
 session_start();
 date_default_timezone_set('Europe/Kiev');
