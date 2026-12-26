@@ -4,9 +4,576 @@ declare(strict_types=1);
 
 require dirname(__DIR__) . '/vendor/autoload.php';
 
-use Wpdew\Order\Razom\Razom;
+use Wpdew\Order\Razom\Storage;
 
 session_start();
 
-$razom = new Razom(__DIR__ . '/razom-data');
-echo $razom->renderAdmin($_SERVER, $_GET, $_POST, $_SESSION);
+$storage = new Storage(__DIR__ . '/razom-data');
+
+if (!isset($_SESSION['razom_csrf']) || !is_string($_SESSION['razom_csrf']) || $_SESSION['razom_csrf'] === '') {
+    $_SESSION['razom_csrf'] = bin2hex(random_bytes(16));
+}
+$csrf = $_SESSION['razom_csrf'];
+
+if (!isset($_SESSION['razom_admin_user_id'])) {
+    $_SESSION['razom_admin_user_id'] = 0;
+}
+
+$errors = [];
+$success = '';
+$activeTab = isset($_GET['tab']) ? (string) $_GET['tab'] : 'integrations-tab';
+if (isset($_POST['active_tab']) && is_string($_POST['active_tab']) && $_POST['active_tab'] !== '') {
+    $activeTab = $_POST['active_tab'];
+}
+
+if (isset($_GET['msg']) && is_string($_GET['msg']) && $_GET['msg'] !== '') {
+    if (isset($_GET['type']) && $_GET['type'] === 'error') {
+        $errors[] = $_GET['msg'];
+    } else {
+        $success = $_GET['msg'];
+    }
+}
+
+$redirect = static function (string $tab, string $message, string $type = 'success'): void {
+    $query = http_build_query([
+        'tab' => $tab,
+        'msg' => $message,
+        'type' => $type,
+    ]);
+    header('Location: admin.php?' . $query);
+    exit;
+};
+
+$isAuth = (int) $_SESSION['razom_admin_user_id'] > 0;
+
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
+    if (!isset($_POST['csrf_token']) || !is_string($_POST['csrf_token']) || !hash_equals($csrf, $_POST['csrf_token'])) {
+        $errors[] = 'Invalid CSRF token.';
+    } else {
+        $action = isset($_POST['action']) ? (string) $_POST['action'] : '';
+
+        if ($action === 'login') {
+            $identifier = trim((string) ($_POST['identifier'] ?? ''));
+            $password = (string) ($_POST['password'] ?? '');
+            $adminId = $storage->verifyAdmin($identifier, $password);
+            if ($adminId === null) {
+                $errors[] = 'Невірний логін або пароль.';
+            } else {
+                $_SESSION['razom_admin_user_id'] = $adminId;
+                $redirect('integrations-tab', 'Успішний вхід у систему.');
+            }
+        } elseif ($action === 'logout') {
+            $_SESSION['razom_admin_user_id'] = 0;
+            $redirect('integrations-tab', 'Ви вийшли з системи.');
+        } elseif (!$isAuth) {
+            $errors[] = 'Потрібна авторизація.';
+        } elseif ($action === 'update_integration') {
+            $id = (int) ($_POST['id'] ?? 0);
+            $name = trim((string) ($_POST['integration_name'] ?? ''));
+            $enabled = isset($_POST['is_enabled']) && $_POST['is_enabled'] === '1';
+
+            $settings = [];
+            if ($name === 'internal_orders') {
+                $settings = [];
+            } elseif ($name === 'google_sheets') {
+                $settings = ['url' => trim((string) ($_POST['url'] ?? ''))];
+            } elseif ($name === 'telegram') {
+                $settings = [
+                    'token' => trim((string) ($_POST['token'] ?? '')),
+                    'chat_id' => trim((string) ($_POST['chat_id'] ?? '')),
+                    'spam_chat_id' => trim((string) ($_POST['spam_chat_id'] ?? '')),
+                ];
+            } elseif ($name === 'email') {
+                $settings = ['email' => trim((string) ($_POST['email'] ?? ''))];
+            } elseif ($name === 'lp_crm') {
+                $settings = [
+                    'token' => trim((string) ($_POST['token'] ?? '')),
+                    'address' => trim((string) ($_POST['address'] ?? '')),
+                    'office' => trim((string) ($_POST['office'] ?? '1')),
+                ];
+            } elseif ($name === 'salesdrive') {
+                $settings = [
+                    'token' => trim((string) ($_POST['token'] ?? '')),
+                    'sources' => trim((string) ($_POST['sources'] ?? '')),
+                ];
+            } elseif ($name === 'keycrm') {
+                $settings = [
+                    'token' => trim((string) ($_POST['token'] ?? '')),
+                    'sources' => trim((string) ($_POST['sources'] ?? '')),
+                    'voronka' => trim((string) ($_POST['voronka'] ?? '')),
+                ];
+            } elseif ($name === 'ebash_crm') {
+                $settings = [
+                    'token' => trim((string) ($_POST['token'] ?? '')),
+                    'address' => trim((string) ($_POST['address'] ?? '')),
+                    'office' => trim((string) ($_POST['office'] ?? '1')),
+                ];
+            } elseif ($name === 'keepin_crm') {
+                $settings = ['token' => trim((string) ($_POST['token'] ?? ''))];
+            } elseif ($name === 'magnetstore') {
+                $settings = [
+                    'token' => trim((string) ($_POST['token'] ?? '')),
+                    'tenant' => trim((string) ($_POST['tenant'] ?? '')),
+                ];
+            } elseif ($name === 'voiptime') {
+                $settings = [
+                    'api_key' => trim((string) ($_POST['api_key'] ?? '')),
+                    'crm_url' => trim((string) ($_POST['crm_url'] ?? '')),
+                    'shop_id' => trim((string) ($_POST['shop_id'] ?? '1')),
+                    'project_id' => trim((string) ($_POST['project_id'] ?? '1')),
+                ];
+            } elseif ($name === 'bayer_stat') {
+                $settings = ['url' => trim((string) ($_POST['url'] ?? ''))];
+            }
+
+            $storage->updateIntegration($id, $enabled, $settings);
+            $redirect('integrations-tab', 'Інтеграцію оновлено.');
+        } elseif ($action === 'add_blocked_ip') {
+            $ip = trim((string) ($_POST['ip_address'] ?? ''));
+            $description = trim((string) ($_POST['description'] ?? ''));
+            if ($ip === '') {
+                $errors[] = 'Вкажіть IP адресу.';
+            } else {
+                $storage->addBlockedIp($ip, $description);
+                $redirect('blocked-ips-tab', 'IP адресу заблоковано.');
+            }
+        } elseif ($action === 'delete_blocked_ip') {
+            $storage->deleteBlockedIp((int) ($_POST['id'] ?? 0));
+            $redirect('blocked-ips-tab', 'IP адресу розблоковано.');
+        } elseif ($action === 'delete_order') {
+            $storage->deleteOrder((int) ($_POST['id'] ?? 0));
+            $redirect('orders-tab', 'Замовлення видалено.');
+        } elseif ($action === 'update_admin') {
+            $admin = $storage->getCurrentAdmin();
+            if (!$admin) {
+                $errors[] = 'Адміністратора не знайдено.';
+            } else {
+                $nickname = trim((string) ($_POST['nickname'] ?? ''));
+                $email = trim((string) ($_POST['email'] ?? ''));
+                $telegram = trim((string) ($_POST['telegram'] ?? ''));
+                $instagram = trim((string) ($_POST['instagram'] ?? ''));
+                $newPassword = trim((string) ($_POST['new_password'] ?? ''));
+
+                if ($nickname === '' || $email === '') {
+                    $errors[] = 'Логін та email є обовʼязковими.';
+                } else {
+                    $storage->updateAdminCredentials((int) $admin['id'], $nickname, $email, $newPassword, $telegram, $instagram);
+                    $redirect('admin-tab', 'Профіль адміністратора оновлено.');
+                }
+            }
+        }
+    }
+}
+
+$isAuth = (int) $_SESSION['razom_admin_user_id'] > 0;
+$integrations = $isAuth ? $storage->getIntegrations() : [];
+$blockedIps = $isAuth ? $storage->getBlockedIps() : [];
+$orders = $isAuth ? $storage->getOrders(100, 0) : [];
+$admin = $isAuth ? $storage->getCurrentAdmin() : null;
+
+$h = static function ($value): string {
+    return htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
+};
+?>
+<!doctype html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Razom Admin</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f4f7fb; color: #1b1f24; margin: 0; }
+        .container { max-width: 1080px; margin: 24px auto; padding: 0 16px 32px; }
+        .card { background: #fff; border-radius: 12px; border: 1px solid #d9e0ea; padding: 16px; margin-bottom: 16px; }
+        .card-header { background: #fff; border-radius: 12px; border: 1px solid #d9e0ea; padding: 10px 15px 10px 20px; margin-bottom: 16px; }
+        .admin-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+        .admin-title { margin: 0; font-size: 20px; }
+        .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 0; }
+        button, .btn { border: 0; border-radius: 8px; padding: 10px 14px; background: #0f62fe; color: #fff; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; font-size: 14px; }
+        .danger { background: #d92d20; }
+        .secondary { background: #475467; }
+        .muted { color: #667085; font-size: 13px; }
+        .message { border-radius: 8px; padding: 10px; margin-bottom: 12px; }
+        .message.error { background: #ffe4e2; color: #8b1c13; border: 1px solid #ffcdc8; }
+        .message.success { background: #e8f7ee; color: #155724; border: 1px solid #c7ead3; }
+        .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+        .tab-btn { background: #e8eef9; color: #23314d; border: none; cursor: pointer; padding: 8px 16px; border-radius: 8px; font-size: 14px; font-weight: 500; }
+        .tab-btn.active { background: #0f62fe; color: #fff; }
+        .tab-panel { display: none; }
+        .tab-panel.active { display: block; }
+        .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+        label { display: block; font-size: 14px; margin-bottom: 4px; }
+        input[type="text"], input[type="password"], input[type="email"], textarea { width: 100%; box-sizing: border-box; border: 1px solid #c8d3e3; border-radius: 8px; padding: 10px; }
+        .field-with-toggle { position: relative; }
+        .field-with-toggle input { padding-right: 100px; }
+        .toggle-visibility-btn { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); background: transparent; border: none; color: #6b7280; cursor: pointer; padding: 4px 12px; font-size: 13px; }
+        .integrations-grid { display: grid; grid-template-columns: 1fr; gap: 16px; margin-top: 20px; }
+        .compact-card { padding: 20px; margin-bottom: 0; }
+        .integration-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+        table { width: 100%; border-collapse: collapse; }
+        th, td { border-bottom: 1px solid #e4e7ec; padding: 10px; text-align: left; vertical-align: top; }
+        .inline { display: inline-block; }
+        code { background: #f4f5f7; padding: 2px 6px; border-radius: 4px; font-family: "Courier New", monospace; font-size: 13px; }
+        .status-badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; background: #ddf4dd; color: #1f6a1f; }
+        .auth-card { max-width: 460px; margin: 0 auto; }
+        @media (min-width: 1024px) { .integrations-grid { grid-template-columns: 1fr 1fr; } }
+        @media (max-width: 780px) {
+            .row { grid-template-columns: 1fr; }
+            table, thead, tbody, tr, td, th { display: block; }
+            tr { border: 1px solid #e4e7ec; margin-bottom: 12px; border-radius: 10px; }
+            th { display: none; }
+            td { border: 0; padding: 8px 10px; }
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+    <?php if ($isAuth): ?>
+    <div class="card-header admin-header">
+        <h1 class="admin-title">Панель Razom</h1>
+        <div class="actions">
+            <form method="post" class="inline">
+                <input type="hidden" name="csrf_token" value="<?= $h($csrf); ?>">
+                <input type="hidden" name="action" value="logout">
+                <button class="secondary" type="submit"><i class="fas fa-sign-out-alt" style="padding-right:10px;"></i>Вийти</button>
+            </form>
+        </div>
+    </div>
+    <?php endif; ?>
+
+    <?php foreach ($errors as $error): ?>
+        <div class="message error"><?= $h($error); ?></div>
+    <?php endforeach; ?>
+    <?php if ($success !== ''): ?>
+        <div class="message success"><?= $h($success); ?></div>
+    <?php endif; ?>
+
+    <?php if (!$isAuth): ?>
+        <div class="card auth-card">
+            <h2 style="text-align:center;">Вхід в адмінку</h2>
+            <form method="post">
+                <input type="hidden" name="csrf_token" value="<?= $h($csrf); ?>">
+                <input type="hidden" name="action" value="login">
+                <div class="row">
+                    <div>
+                        <label for="identifier">Логін або Email</label>
+                        <input id="identifier" type="text" name="identifier" required>
+                    </div>
+                    <div>
+                        <label for="password">Пароль</label>
+                        <input id="password" type="password" name="password" required>
+                    </div>
+                </div>
+                <div class="actions" style="margin-top:12px;">
+                    <button type="submit" style="min-width:200px;margin:0 auto;"><i class="fas fa-sign-in-alt" style="padding-right:10px;"></i>Увійти</button>
+                </div>
+            </form>
+            <p class="muted" style="text-align:right;margin-bottom:0;">Razom Admin v1.2.0</p>
+        </div>
+    <?php else: ?>
+        <div class="card">
+            <div class="tabs">
+                <button class="tab-btn" type="button" data-tab-target="integrations-tab">Інтеграції</button>
+                <button class="tab-btn" type="button" data-tab-target="orders-tab">Замовлення</button>
+                <button class="tab-btn" type="button" data-tab-target="blocked-ips-tab">Блок IP</button>
+                <button class="tab-btn" type="button" data-tab-target="admin-tab">Профіль</button>
+            </div>
+
+            <div id="integrations-tab" class="tab-panel">
+                <h2>Інтеграції</h2>
+                <p class="muted">Налаштуйте інтеграції з CRM-системами та сервісами.</p>
+                <div class="integrations-grid">
+                    <?php foreach ($integrations as $integration): ?>
+                        <?php
+                        $settings = is_array($integration['settings']) ? $integration['settings'] : [];
+                        $name = (string) $integration['integration_name'];
+                        $enabled = (int) $integration['is_enabled'] === 1;
+                        ?>
+                        <div class="card compact-card">
+                            <form method="post">
+                                <input type="hidden" name="csrf_token" value="<?= $h($csrf); ?>">
+                                <input type="hidden" name="action" value="update_integration">
+                                <input type="hidden" name="active_tab" value="integrations-tab">
+                                <input type="hidden" name="id" value="<?= (int) $integration['id']; ?>">
+                                <input type="hidden" name="integration_name" value="<?= $h($name); ?>">
+
+                                <div class="integration-header">
+                                    <h3 style="margin:0;"><?= $h($integration['integration_label']); ?></h3>
+                                    <label style="display:flex;align-items:center;gap:8px;margin:0;">
+                                        <input type="checkbox" name="is_enabled" value="1" <?= $enabled ? 'checked' : ''; ?>> Активно
+                                    </label>
+                                </div>
+
+                                <?php if ($name === 'internal_orders'): ?>
+                                    <p class="muted" style="margin:0;">Збереження всіх замовлень у внутрішню БД.</p>
+                                <?php elseif ($name === 'google_sheets' || $name === 'bayer_stat'): ?>
+                                    <label>URL</label>
+                                    <input type="text" name="url" value="<?= $h($settings['url'] ?? ''); ?>">
+                                <?php elseif ($name === 'telegram'): ?>
+                                    <label>Bot Token</label>
+                                    <div class="field-with-toggle">
+                                        <input class="password-field" type="password" name="token" value="<?= $h($settings['token'] ?? ''); ?>">
+                                        <button class="toggle-visibility-btn" type="button" onclick="togglePasswordVisibility(this)">Показати</button>
+                                    </div>
+                                    <label style="margin-top:12px;">Chat ID</label>
+                                    <input type="text" name="chat_id" value="<?= $h($settings['chat_id'] ?? ''); ?>">
+                                    <label style="margin-top:12px;">Spam Chat ID</label>
+                                    <input type="text" name="spam_chat_id" value="<?= $h($settings['spam_chat_id'] ?? ''); ?>">
+                                <?php elseif ($name === 'email'): ?>
+                                    <label>Email</label>
+                                    <input type="email" name="email" value="<?= $h($settings['email'] ?? ''); ?>">
+                                <?php elseif ($name === 'lp_crm' || $name === 'ebash_crm'): ?>
+                                    <label>API Token</label>
+                                    <div class="field-with-toggle">
+                                        <input class="password-field" type="password" name="token" value="<?= $h($settings['token'] ?? ''); ?>">
+                                        <button class="toggle-visibility-btn" type="button" onclick="togglePasswordVisibility(this)">Показати</button>
+                                    </div>
+                                    <label style="margin-top:12px;">Address</label>
+                                    <input type="text" name="address" value="<?= $h($settings['address'] ?? ''); ?>">
+                                    <label style="margin-top:12px;">Office</label>
+                                    <input type="text" name="office" value="<?= $h($settings['office'] ?? '1'); ?>">
+                                <?php elseif ($name === 'salesdrive'): ?>
+                                    <label>Token</label>
+                                    <div class="field-with-toggle">
+                                        <input class="password-field" type="password" name="token" value="<?= $h($settings['token'] ?? ''); ?>">
+                                        <button class="toggle-visibility-btn" type="button" onclick="togglePasswordVisibility(this)">Показати</button>
+                                    </div>
+                                    <label style="margin-top:12px;">Sources URL</label>
+                                    <input type="text" name="sources" value="<?= $h($settings['sources'] ?? ''); ?>">
+                                <?php elseif ($name === 'keycrm'): ?>
+                                    <label>Token</label>
+                                    <div class="field-with-toggle">
+                                        <input class="password-field" type="password" name="token" value="<?= $h($settings['token'] ?? ''); ?>">
+                                        <button class="toggle-visibility-btn" type="button" onclick="togglePasswordVisibility(this)">Показати</button>
+                                    </div>
+                                    <label style="margin-top:12px;">Source ID</label>
+                                    <input type="text" name="sources" value="<?= $h($settings['sources'] ?? ''); ?>">
+                                    <label style="margin-top:12px;">Pipeline ID (optional)</label>
+                                    <input type="text" name="voronka" value="<?= $h($settings['voronka'] ?? ''); ?>">
+                                <?php elseif ($name === 'keepin_crm'): ?>
+                                    <label>Token</label>
+                                    <div class="field-with-toggle">
+                                        <input class="password-field" type="password" name="token" value="<?= $h($settings['token'] ?? ''); ?>">
+                                        <button class="toggle-visibility-btn" type="button" onclick="togglePasswordVisibility(this)">Показати</button>
+                                    </div>
+                                <?php elseif ($name === 'magnetstore'): ?>
+                                    <label>Token</label>
+                                    <div class="field-with-toggle">
+                                        <input class="password-field" type="password" name="token" value="<?= $h($settings['token'] ?? ''); ?>">
+                                        <button class="toggle-visibility-btn" type="button" onclick="togglePasswordVisibility(this)">Показати</button>
+                                    </div>
+                                    <label style="margin-top:12px;">Tenant</label>
+                                    <input type="text" name="tenant" value="<?= $h($settings['tenant'] ?? ''); ?>">
+                                <?php elseif ($name === 'voiptime'): ?>
+                                    <label>API Key</label>
+                                    <div class="field-with-toggle">
+                                        <input class="password-field" type="password" name="api_key" value="<?= $h($settings['api_key'] ?? ''); ?>">
+                                        <button class="toggle-visibility-btn" type="button" onclick="togglePasswordVisibility(this)">Показати</button>
+                                    </div>
+                                    <label style="margin-top:12px;">CRM URL</label>
+                                    <input type="text" name="crm_url" value="<?= $h($settings['crm_url'] ?? ''); ?>">
+                                    <label style="margin-top:12px;">Shop ID</label>
+                                    <input type="text" name="shop_id" value="<?= $h($settings['shop_id'] ?? '1'); ?>">
+                                    <label style="margin-top:12px;">Project ID</label>
+                                    <input type="text" name="project_id" value="<?= $h($settings['project_id'] ?? '1'); ?>">
+                                <?php endif; ?>
+
+                                <div class="actions" style="margin-top:12px;">
+                                    <button type="submit"><i class="fas fa-save" style="padding-right:10px;"></i>Зберегти</button>
+                                </div>
+                            </form>
+                        </div>
+                    <?php endforeach; ?>
+                </div>
+            </div>
+
+            <div id="orders-tab" class="tab-panel">
+                <h2>Замовлення</h2>
+                <p class="muted">Останні 100 замовлень.</p>
+                <?php if (!$orders): ?>
+                    <p class="muted">Поки немає замовлень.</p>
+                <?php else: ?>
+                    <table>
+                        <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Дата</th>
+                            <th>Клієнт</th>
+                            <th>Телефон</th>
+                            <th>Товар</th>
+                            <th>Сума</th>
+                            <th>Статус</th>
+                            <th>Дії</th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        <?php foreach ($orders as $order): ?>
+                            <tr style="<?= ((int) $order['is_spam'] === 1) ? 'background-color:#ffebee;' : ''; ?>">
+                                <td>#<?= (int) $order['id']; ?></td>
+                                <td><span class="muted"><?= $h($order['created_at']); ?></span></td>
+                                <td><?= $h($order['name']); ?></td>
+                                <td><?= $h($order['phone']); ?></td>
+                                <td><?= $h($order['product_title']); ?> <span class="muted">x<?= (int) $order['count']; ?></span></td>
+                                <td><strong><?= $h($order['total_sum']); ?> грн</strong></td>
+                                <td>
+                                    <?php if ((int) $order['is_spam'] === 1): ?>
+                                        <span class="status-badge" style="background:#f44336;color:#fff;">Спам</span>
+                                    <?php else: ?>
+                                        <span class="status-badge">Нове</span>
+                                    <?php endif; ?>
+                                </td>
+                                <td>
+                                    <form method="post" class="inline" onsubmit="return confirm('Видалити замовлення?');">
+                                        <input type="hidden" name="csrf_token" value="<?= $h($csrf); ?>">
+                                        <input type="hidden" name="action" value="delete_order">
+                                        <input type="hidden" name="active_tab" value="orders-tab">
+                                        <input type="hidden" name="id" value="<?= (int) $order['id']; ?>">
+                                        <button class="danger" type="submit"><i class="fas fa-trash"></i></button>
+                                    </form>
+                                </td>
+                            </tr>
+                        <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                <?php endif; ?>
+            </div>
+
+            <div id="blocked-ips-tab" class="tab-panel">
+                <h2>Блокування IP адрес</h2>
+                <div class="card" style="margin-bottom:16px;">
+                    <h3>Додати IP адресу до блоку</h3>
+                    <form method="post">
+                        <input type="hidden" name="csrf_token" value="<?= $h($csrf); ?>">
+                        <input type="hidden" name="action" value="add_blocked_ip">
+                        <input type="hidden" name="active_tab" value="blocked-ips-tab">
+                        <div class="row">
+                            <div>
+                                <label>IP адреса</label>
+                                <input type="text" name="ip_address" required placeholder="134.249.248.30">
+                            </div>
+                            <div>
+                                <label>Опис (опціонально)</label>
+                                <input type="text" name="description" placeholder="Причина блокування">
+                            </div>
+                        </div>
+                        <div class="actions" style="margin-top:12px;">
+                            <button type="submit"><i class="fas fa-ban" style="padding-right:10px;"></i>Заблокувати IP</button>
+                        </div>
+                    </form>
+                </div>
+                <?php if (!$blockedIps): ?>
+                    <p class="muted">Поки немає заблокованих IP адрес.</p>
+                <?php else: ?>
+                    <table>
+                        <thead>
+                        <tr><th>ID</th><th>IP адреса</th><th>Опис</th><th>Дата блокування</th><th>Дії</th></tr>
+                        </thead>
+                        <tbody>
+                        <?php foreach ($blockedIps as $ip): ?>
+                            <tr>
+                                <td>#<?= (int) $ip['id']; ?></td>
+                                <td><code><?= $h($ip['ip_address']); ?></code></td>
+                                <td><?= $h($ip['description'] ?? '-'); ?></td>
+                                <td><span class="muted"><?= $h($ip['created_at']); ?></span></td>
+                                <td>
+                                    <form method="post" class="inline" onsubmit="return confirm('Розблокувати IP адресу?');">
+                                        <input type="hidden" name="csrf_token" value="<?= $h($csrf); ?>">
+                                        <input type="hidden" name="action" value="delete_blocked_ip">
+                                        <input type="hidden" name="active_tab" value="blocked-ips-tab">
+                                        <input type="hidden" name="id" value="<?= (int) $ip['id']; ?>">
+                                        <button class="danger" type="submit"><i class="fas fa-unlock"></i></button>
+                                    </form>
+                                </td>
+                            </tr>
+                        <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                <?php endif; ?>
+            </div>
+
+            <div id="admin-tab" class="tab-panel">
+                <h2>Профіль адміністратора</h2>
+                <?php if ($admin): ?>
+                    <form method="post">
+                        <input type="hidden" name="csrf_token" value="<?= $h($csrf); ?>">
+                        <input type="hidden" name="action" value="update_admin">
+                        <input type="hidden" name="active_tab" value="admin-tab">
+                        <div class="row">
+                            <div>
+                                <label>Логін</label>
+                                <input type="text" name="nickname" value="<?= $h($admin['nickname']); ?>" required>
+                            </div>
+                            <div>
+                                <label>Email</label>
+                                <input type="email" name="email" value="<?= $h($admin['email']); ?>" required>
+                            </div>
+                        </div>
+                        <div class="row" style="margin-top:12px;">
+                            <div>
+                                <label>Telegram</label>
+                                <input type="text" name="telegram" value="<?= $h($admin['telegram'] ?? ''); ?>">
+                            </div>
+                            <div>
+                                <label>Instagram</label>
+                                <input type="text" name="instagram" value="<?= $h($admin['instagram'] ?? ''); ?>">
+                            </div>
+                        </div>
+                        <div style="margin-top:12px;">
+                            <label>Новий пароль (необовʼязково)</label>
+                            <input type="password" name="new_password" placeholder="Залиште порожнім, щоб не змінювати">
+                        </div>
+                        <div class="actions" style="margin-top:12px;">
+                            <button type="submit"><i class="fas fa-save" style="padding-right:10px;"></i>Зберегти профіль</button>
+                        </div>
+                    </form>
+                <?php endif; ?>
+            </div>
+        </div>
+    <?php endif; ?>
+</div>
+
+<script>
+    (function () {
+        var activeTab = <?= json_encode($activeTab); ?>;
+        var tabButtons = document.querySelectorAll('.tab-btn[data-tab-target]');
+        var tabPanels = document.querySelectorAll('.tab-panel');
+
+        function activateTab(tabId) {
+            tabButtons.forEach(function (btn) {
+                var match = btn.getAttribute('data-tab-target') === tabId;
+                btn.classList.toggle('active', match);
+            });
+            tabPanels.forEach(function (panel) {
+                panel.classList.toggle('active', panel.id === tabId);
+            });
+        }
+
+        if (tabButtons.length) {
+            var found = false;
+            tabButtons.forEach(function (btn) {
+                if (btn.getAttribute('data-tab-target') === activeTab) {
+                    found = true;
+                }
+                btn.addEventListener('click', function () {
+                    activateTab(btn.getAttribute('data-tab-target'));
+                });
+            });
+            activateTab(found ? activeTab : tabButtons[0].getAttribute('data-tab-target'));
+        }
+    })();
+
+    function togglePasswordVisibility(button) {
+        var input = button.parentElement.querySelector('.password-field');
+        if (!input) return;
+        if (input.type === 'password') {
+            input.type = 'text';
+            button.textContent = 'Сховати';
+        } else {
+            input.type = 'password';
+            button.textContent = 'Показати';
+        }
+    }
+</script>
+</body>
+</html>
