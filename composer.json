@@ -1,8 +1,8 @@
 {
-    "name": "wpdew/orderclass",
+    "name": "wpdew/order",
     "description": "My class for ordering to crm",
     "type": "library",
-    "homepage": "https://github.com/wpdew-com/orderclass",
+    "homepage": "https://github.com/wpdew/order",
     "license": "MIT",
     "autoload": {
         "psr-4": {
