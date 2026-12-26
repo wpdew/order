@@ -22,7 +22,7 @@ if (!isset($_SESSION['razom_admin_user_id'])) {
 
 $errors = [];
 $success = '';
-$activeTab = isset($_GET['tab']) ? (string) $_GET['tab'] : 'integrations-tab';
+$activeTab = isset($_GET['tab']) ? (string) $_GET['tab'] : 'products-tab';
 if (isset($_POST['active_tab']) && is_string($_POST['active_tab']) && $_POST['active_tab'] !== '') {
     $activeTab = $_POST['active_tab'];
 }
@@ -61,11 +61,11 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 $errors[] = 'Невірний логін або пароль.';
             } else {
                 $_SESSION['razom_admin_user_id'] = $adminId;
-                $redirect('integrations-tab', 'Успішний вхід у систему.');
+                $redirect('products-tab', 'Успішний вхід у систему.');
             }
         } elseif ($action === 'logout') {
             $_SESSION['razom_admin_user_id'] = 0;
-            $redirect('integrations-tab', 'Ви вийшли з системи.');
+            $redirect('products-tab', 'Ви вийшли з системи.');
         } elseif (!$isAuth) {
             $errors[] = 'Потрібна авторизація.';
         } elseif ($action === 'update_integration') {
@@ -268,6 +268,7 @@ $h = static function ($value): string {
         .card-header { background: #fff; border-radius: 12px; border: 1px solid #d9e0ea; padding: 10px 15px 10px 20px; margin-bottom: 16px; }
         .admin-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
         .admin-title { margin: 0; font-size: 20px; }
+        .admin-header-actions { margin-top: 0; }
         .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 0; }
         button, .btn { border: 0; border-radius: 8px; padding: 10px 14px; background: #0f62fe; color: #fff; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; font-size: 14px; }
         .danger { background: #d92d20; }
@@ -290,6 +291,21 @@ $h = static function ($value): string {
         .integrations-grid { display: grid; grid-template-columns: 1fr; gap: 16px; margin-top: 20px; }
         .compact-card { padding: 20px; margin-bottom: 0; }
         .integration-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+        .preview { width: 64px; height: 64px; object-fit: cover; border-radius: 8px; border: 1px solid #d0d7e2; }
+        .modal-backdrop { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.6); display: none; align-items: center; justify-content: center; z-index: 999; }
+        .modal-backdrop.open { display: flex; }
+        .modal-card { width: min(980px, 94vw); max-height: 92vh; overflow: auto; background: #fff; border-radius: 12px; border: 1px solid #d9e0ea; padding: 16px; padding-bottom: 30px; }
+        .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+        .modal-header-actions { display: flex; align-items: center; gap: 8px; }
+        .product-main-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 14px; }
+        .product-left-column { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+        .product-main-row > div { min-width: 0; }
+        .edit-image-preview { margin-top: 2px; }
+        .product-modal-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 20px; }
+        .checkbox-line { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+        .pagination { display: flex; gap: 6px; align-items: center; justify-content: center; margin-top: 20px; flex-wrap: wrap; }
+        .pagination .pagination-btn { padding: 6px 12px; background: #e8eef9; color: #23314d; border-radius: 6px; font-weight: 500; text-decoration: none; }
+        .pagination .pagination-btn.active { background: #0f62fe; color: #fff; font-weight: bold; }
         table { width: 100%; border-collapse: collapse; }
         th, td { border-bottom: 1px solid #e4e7ec; padding: 10px; text-align: left; vertical-align: top; }
         .inline { display: inline-block; }
@@ -299,6 +315,7 @@ $h = static function ($value): string {
         @media (min-width: 1024px) { .integrations-grid { grid-template-columns: 1fr 1fr; } }
         @media (max-width: 780px) {
             .row { grid-template-columns: 1fr; }
+            .product-main-row { grid-template-columns: 1fr; }
             table, thead, tbody, tr, td, th { display: block; }
             tr { border: 1px solid #e4e7ec; margin-bottom: 12px; border-radius: 10px; }
             th { display: none; }
@@ -311,7 +328,8 @@ $h = static function ($value): string {
     <?php if ($isAuth): ?>
     <div class="card-header admin-header">
         <h1 class="admin-title">Панель Razom</h1>
-        <div class="actions">
+        <div class="actions admin-header-actions">
+            <button type="button" id="open-create-modal"><i class="fas fa-plus" style="padding-right:10px;"></i>Додати товар</button>
             <form method="post" class="inline">
                 <input type="hidden" name="csrf_token" value="<?= $h($csrf); ?>">
                 <input type="hidden" name="action" value="logout">
@@ -362,54 +380,6 @@ $h = static function ($value): string {
 
             <div id="products-tab" class="tab-panel">
                 <h2>Товари</h2>
-
-                <div class="card" style="margin-bottom:16px;">
-                    <h3>Додати товар</h3>
-                    <form method="post">
-                        <input type="hidden" name="csrf_token" value="<?= $h($csrf); ?>">
-                        <input type="hidden" name="action" value="add_product">
-                        <input type="hidden" name="active_tab" value="products-tab">
-
-                        <div class="row">
-                            <div>
-                                <label>Назва</label>
-                                <input type="text" name="name" required>
-                            </div>
-                            <div>
-                                <label>Зображення (URL/шлях)</label>
-                                <input type="text" name="image" required placeholder="https://... або images/up1.webp">
-                            </div>
-                        </div>
-                        <div class="row" style="margin-top:12px;">
-                            <div>
-                                <label>Стара ціна</label>
-                                <input type="text" name="old_price" value="298">
-                            </div>
-                            <div>
-                                <label>Нова ціна</label>
-                                <input type="text" name="new_price" value="199">
-                            </div>
-                        </div>
-                        <div class="row" style="margin-top:12px;">
-                            <div>
-                                <label>Sort order</label>
-                                <input type="text" name="sort_order" value="0">
-                            </div>
-                            <div style="display:flex;align-items:end;gap:12px;">
-                                <label style="display:flex;align-items:center;gap:8px;"><input type="checkbox" name="is_active" checked> Допродаж активний</label>
-                                <label style="display:flex;align-items:center;gap:8px;"><input type="checkbox" name="is_razom" checked> Показувати в блоці «Разом»</label>
-                            </div>
-                        </div>
-                        <div style="margin-top:12px;">
-                            <label>Опис (HTML дозволений)</label>
-                            <textarea name="description" rows="3"></textarea>
-                        </div>
-                        <div class="actions" style="margin-top:12px;">
-                            <button type="submit"><i class="fas fa-plus" style="padding-right:10px;"></i>Додати товар</button>
-                        </div>
-                    </form>
-                </div>
-
                 <?php if (!$products): ?>
                     <p class="muted">Поки немає товарів.</p>
                 <?php else: ?>
@@ -431,7 +401,7 @@ $h = static function ($value): string {
                             <tr>
                                 <td>#<?= (int) $product['id']; ?></td>
                                 <td>
-                                    <img src="<?= $h($product['image']); ?>" alt="" style="width:64px;height:64px;object-fit:cover;border-radius:8px;border:1px solid #d0d7e2;">
+                                    <img class="preview" src="<?= $h($product['image']); ?>" alt="<?= $h($product['name']); ?>">
                                 </td>
                                 <td><?= $h($product['name']); ?></td>
                                 <td>
@@ -443,11 +413,10 @@ $h = static function ($value): string {
                                     <?php if ((int) $product['is_razom'] === 1): ?><span class="status-badge" style="margin-left:4px;">Разом</span><?php endif; ?>
                                 </td>
                                 <td><?= (int) $product['sort_order']; ?></td>
-                                <td><span class="muted"><?= $h(substr(strip_tags((string) $product['description']), 0, 80)); ?></span></td>
-                                <td>
+                                <td style="min-width:100px;">
                                     <button
                                         type="button"
-                                        class="secondary js-open-product-edit"
+                                        class="secondary js-open-edit"
                                         data-id="<?= (int) $product['id']; ?>"
                                         data-name="<?= $h($product['name']); ?>"
                                         data-image="<?= $h($product['image']); ?>"
@@ -459,7 +428,7 @@ $h = static function ($value): string {
                                         data-is-razom="<?= (int) $product['is_razom']; ?>"
                                     ><i class="fas fa-pen"></i></button>
 
-                                    <form method="post" class="inline" style="margin-top:8px;" onsubmit="return confirm('Видалити товар?');">
+                                    <form method="post" class="inline" style="margin-top:8px;" onsubmit="return confirm('Видалити товар разом із фото?');">
                                         <input type="hidden" name="csrf_token" value="<?= $h($csrf); ?>">
                                         <input type="hidden" name="action" value="delete_product">
                                         <input type="hidden" name="active_tab" value="products-tab">
@@ -724,54 +693,129 @@ $h = static function ($value): string {
                 <?php endif; ?>
             </div>
 
-            <div id="product-edit-modal" style="position:fixed;inset:0;background:rgba(15,23,42,.6);display:none;align-items:center;justify-content:center;z-index:999;">
-                <div style="width:min(720px,94vw);max-height:92vh;overflow:auto;background:#fff;border-radius:12px;border:1px solid #d9e0ea;padding:16px;">
-                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
-                        <h3 style="margin:0;">Редагувати товар</h3>
-                        <button type="button" class="secondary" onclick="closeProductEditModal()">Закрити</button>
+            <div class="modal-backdrop" id="create-modal">
+                <div class="modal-card">
+                    <div class="modal-header">
+                        <h3>Додати товар</h3>
+                        <div class="modal-header-actions">
+                            <button type="submit" form="create-product-form"><i class="fas fa-check"></i> Створити</button>
+                            <button type="button" class="secondary js-close-modal"><i class="fas fa-times"></i></button>
+                        </div>
                     </div>
-                    <form method="post">
+                    <form id="create-product-form" method="post">
                         <input type="hidden" name="csrf_token" value="<?= $h($csrf); ?>">
-                        <input type="hidden" name="action" value="update_product">
+                        <input type="hidden" name="action" value="add_product">
                         <input type="hidden" name="active_tab" value="products-tab">
-                        <input type="hidden" name="id" id="edit-product-id" value="">
 
                         <div class="row">
                             <div>
-                                <label>Назва</label>
-                                <input type="text" name="name" id="edit-product-name" required>
-                            </div>
-                            <div>
-                                <label>Зображення (URL/шлях)</label>
-                                <input type="text" name="image" id="edit-product-image" required>
-                            </div>
-                        </div>
-                        <div class="row" style="margin-top:12px;">
-                            <div>
                                 <label>Стара ціна</label>
-                                <input type="text" name="old_price" id="edit-product-old-price">
+                                <input type="number" name="old_price" value="0" min="0" step="0.01" required>
                             </div>
                             <div>
                                 <label>Нова ціна</label>
-                                <input type="text" name="new_price" id="edit-product-new-price">
+                                <input type="number" name="new_price" min="0.01" step="0.01" required>
                             </div>
-                        </div>
-                        <div class="row" style="margin-top:12px;">
                             <div>
-                                <label>Sort order</label>
-                                <input type="text" name="sort_order" id="edit-product-sort-order">
-                            </div>
-                            <div style="display:flex;align-items:end;gap:12px;">
-                                <label style="display:flex;align-items:center;gap:8px;"><input type="checkbox" name="is_active" id="edit-product-is-active"> Допродаж активний</label>
-                                <label style="display:flex;align-items:center;gap:8px;"><input type="checkbox" name="is_razom" id="edit-product-is-razom"> Показувати в блоці «Разом»</label>
+                                <label>Порядок</label>
+                                <input type="number" name="sort_order" value="0" min="0" step="1">
                             </div>
                         </div>
-                        <div style="margin-top:12px;">
-                            <label>Опис (HTML дозволений)</label>
-                            <textarea name="description" rows="4" id="edit-product-description"></textarea>
+                        <div class="product-main-row">
+                            <div class="product-left-column">
+                                <div>
+                                    <label>Назва</label>
+                                    <input type="text" name="name" required>
+                                </div>
+                                <div>
+                                    <label>Фото (URL/шлях)</label>
+                                    <input type="text" name="image" required placeholder="https://... або images/up1.webp">
+                                </div>
+                            </div>
+                            <div>
+                                <label>Опис</label>
+                                <textarea name="description" rows="8"></textarea>
+                            </div>
                         </div>
-                        <div class="actions" style="margin-top:12px;">
-                            <button type="submit"><i class="fas fa-save" style="padding-right:10px;"></i>Зберегти</button>
+
+                        <div class="product-modal-footer">
+                            <div>
+                                <div class="checkbox-line">
+                                    <input id="modal_create_razom" type="checkbox" name="is_razom" checked>
+                                    <label for="modal_create_razom">Активний разом</label>
+                                </div>
+                                <div class="checkbox-line">
+                                    <input id="modal_create_active" type="checkbox" name="is_active" checked>
+                                    <label for="modal_create_active">Активний допродаж</label>
+                                </div>
+                            </div>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
+            <div class="modal-backdrop" id="edit-modal">
+                <div class="modal-card">
+                    <div class="modal-header">
+                        <h3>Редагувати товар</h3>
+                        <div class="modal-header-actions">
+                            <button type="submit" form="edit-form"><i class="fas fa-save"></i> Зберегти</button>
+                            <button type="button" class="secondary js-close-modal"><i class="fas fa-times"></i></button>
+                        </div>
+                    </div>
+
+                    <form method="post" id="edit-form">
+                        <input type="hidden" name="csrf_token" value="<?= $h($csrf); ?>">
+                        <input type="hidden" name="action" value="update_product">
+                        <input type="hidden" name="active_tab" value="products-tab">
+                        <input type="hidden" name="id" id="edit-id" value="">
+
+                        <div class="row">
+                            <div>
+                                <label>Порядок</label>
+                                <input type="number" name="sort_order" id="edit-sort-order" min="0" step="1">
+                            </div>
+                            <div>
+                                <label>Стара ціна</label>
+                                <input type="number" name="old_price" id="edit-old-price" min="0" step="0.01" required>
+                            </div>
+                            <div>
+                                <label>Нова ціна</label>
+                                <input type="number" name="new_price" id="edit-new-price" min="0.01" step="0.01" required>
+                            </div>
+                        </div>
+                        <div class="product-main-row">
+                            <div class="product-left-column">
+                                <div>
+                                    <label>Назва</label>
+                                    <input type="text" name="name" id="edit-name" required>
+                                </div>
+                                <div>
+                                    <label>Фото (URL/шлях)</label>
+                                    <input type="text" name="image" id="edit-image" required>
+                                </div>
+                                <div class="edit-image-preview">
+                                    <img id="edit-preview" class="preview" src="" alt="preview">
+                                    <div class="muted" id="edit-image-path"></div>
+                                </div>
+                            </div>
+                            <div>
+                                <label>Опис</label>
+                                <textarea name="description" rows="8" id="edit-description"></textarea>
+                            </div>
+                        </div>
+
+                        <div class="product-modal-footer">
+                            <div>
+                                <div class="checkbox-line">
+                                    <input id="edit-is-razom" type="checkbox" name="is_razom">
+                                    <label for="edit-is-razom">Активний разом</label>
+                                </div>
+                                <div class="checkbox-line">
+                                    <input id="edit-is-active" type="checkbox" name="is_active">
+                                    <label for="edit-is-active">Активний допродаж</label>
+                                </div>
+                            </div>
                         </div>
                     </form>
                 </div>
@@ -823,36 +867,62 @@ $h = static function ($value): string {
     }
 
     (function () {
-        var modal = document.getElementById('product-edit-modal');
-        var editButtons = document.querySelectorAll('.js-open-product-edit');
-        if (!modal || !editButtons.length) return;
+        var createModal = document.getElementById('create-modal');
+        var editModal = document.getElementById('edit-modal');
+        var openCreateBtn = document.getElementById('open-create-modal');
 
-        editButtons.forEach(function (button) {
-            button.addEventListener('click', function () {
-                document.getElementById('edit-product-id').value = button.getAttribute('data-id') || '';
-                document.getElementById('edit-product-name').value = button.getAttribute('data-name') || '';
-                document.getElementById('edit-product-image').value = button.getAttribute('data-image') || '';
-                document.getElementById('edit-product-old-price').value = button.getAttribute('data-old-price') || '';
-                document.getElementById('edit-product-new-price').value = button.getAttribute('data-new-price') || '';
-                document.getElementById('edit-product-sort-order').value = button.getAttribute('data-sort-order') || '0';
-                document.getElementById('edit-product-description').value = button.getAttribute('data-description') || '';
-                document.getElementById('edit-product-is-active').checked = button.getAttribute('data-is-active') === '1';
-                document.getElementById('edit-product-is-razom').checked = button.getAttribute('data-is-razom') === '1';
-                modal.style.display = 'flex';
+        function closeAll() {
+            if (createModal) createModal.classList.remove('open');
+            if (editModal) editModal.classList.remove('open');
+        }
+
+        if (openCreateBtn && createModal) {
+            openCreateBtn.addEventListener('click', function () {
+                var createForm = document.getElementById('create-product-form');
+                if (createForm) createForm.reset();
+                var createRazom = document.getElementById('modal_create_razom');
+                var createActive = document.getElementById('modal_create_active');
+                if (createRazom) createRazom.checked = true;
+                if (createActive) createActive.checked = true;
+                createModal.classList.add('open');
+            });
+        }
+
+        document.querySelectorAll('.js-close-modal').forEach(function (btn) {
+            btn.addEventListener('click', closeAll);
+        });
+
+        [createModal, editModal].forEach(function (modal) {
+            if (!modal) return;
+            modal.addEventListener('click', function (event) {
+                if (event.target === modal) {
+                    closeAll();
+                }
             });
         });
 
-        modal.addEventListener('click', function (event) {
-            if (event.target === modal) {
-                closeProductEditModal();
+        document.querySelectorAll('.js-open-edit').forEach(function (button) {
+            button.addEventListener('click', function () {
+                if (!editModal) return;
+
+                document.getElementById('edit-id').value = button.getAttribute('data-id') || '';
+                document.getElementById('edit-name').value = button.getAttribute('data-name') || '';
+                document.getElementById('edit-old-price').value = button.getAttribute('data-old-price') || '';
+                document.getElementById('edit-new-price').value = button.getAttribute('data-new-price') || '';
+                document.getElementById('edit-sort-order').value = button.getAttribute('data-sort-order') || '0';
+                document.getElementById('edit-description').value = button.getAttribute('data-description') || '';
+                document.getElementById('edit-is-active').checked = (button.getAttribute('data-is-active') || '0') === '1';
+                document.getElementById('edit-is-razom').checked = (button.getAttribute('data-is-razom') || '0') === '1';
+
+                var imagePath = button.getAttribute('data-image') || '';
+                document.getElementById('edit-image').value = imagePath;
+                document.getElementById('edit-preview').src = imagePath;
+                document.getElementById('edit-image-path').textContent = imagePath;
+
+                editModal.classList.add('open');
             }
         });
     })();
-
-    function closeProductEditModal() {
-        var modal = document.getElementById('product-edit-modal');
-        if (modal) modal.style.display = 'none';
-    }
 </script>
 </body>
 </html>
