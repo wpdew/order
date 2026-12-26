@@ -51,6 +51,49 @@ Example data (SQLite) will be created automatically in:
 
 In the admin panel, first add products in **Товари** tab and mark **Показувати в блоці «Разом»** — then [index.php](/Users/aleks/WORK_PROJECT/GITHUB/ogderclass/examples/index.php) will show upsell block and submit selected upsells in `upsells` payload.
 
+## Add to an existing project
+
+If you already have a project and want to embed Razom flow into current pages/endpoints:
+
+1. Install package:
+
+```bash
+composer require wpdew/orderclass
+```
+
+2. Initialize Razom once (for example in your bootstrap/container):
+
+```php
+use Wpdew\Order\Razom\Razom;
+
+session_start();
+$razom = new Razom(__DIR__ . '/storage/razom-data');
+```
+
+3. Add admin route/page and render panel:
+
+```php
+echo $razom->renderAdmin($_SERVER, $_GET, $_POST, $_SESSION);
+```
+
+4. In your existing order handler, pass posted data to Razom:
+
+```php
+$result = $razom->processOrder($_POST, $_SERVER, $_SESSION);
+```
+
+- use `type=offer` for regular order
+- use `type=upsale` for post-order upsale click
+
+5. Keep your current frontend form, but ensure required payload fields are sent:
+
+- `name`, `phone`, `product`, `product_id`, `product_price`, `count`
+- optional: `comment`, `payment`, `delivery`, `delivery_adress`, `upsells`
+
+6. Configure integrations in admin page (**Інтеграції** tab), then enable needed ones.
+
+7. (Optional) Use your own thank-you page UI, but keep backend call through `processOrder(...)`.
+
 ## 1) Base `Order` class usage
 
 ```php
