@@ -17,8 +17,37 @@ composer require wpdew/orderclass
 
 Ready-to-run examples are available in [examples/](/Users/aleks/WORK_PROJECT/GITHUB/ogderclass/examples):
 
+- [index.php](/Users/aleks/WORK_PROJECT/GITHUB/ogderclass/examples/index.php)
 - [admin.php](/Users/aleks/WORK_PROJECT/GITHUB/ogderclass/examples/admin.php)
 - [order.php](/Users/aleks/WORK_PROJECT/GITHUB/ogderclass/examples/order.php)
+
+### Run examples locally
+
+1. Install dependencies:
+
+```bash
+composer install
+```
+
+2. Start local PHP server from project root:
+
+```bash
+php -S 127.0.0.1:8080 -t examples
+```
+
+3. Open in browser:
+
+- Order form: `http://127.0.0.1:8080/index.php`
+- Admin panel: `http://127.0.0.1:8080/admin.php`
+
+4. Login to admin panel with default credentials:
+
+- login: `admin`
+- password: `admin12345`
+
+Example data (SQLite) will be created automatically in:
+
+- `examples/razom-data/.secure/razom_database.db`
 
 ## 1) Base `Order` class usage
 
