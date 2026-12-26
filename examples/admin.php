@@ -221,6 +221,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 $redirect('products-tab', 'Товар додано.');
             }
         } elseif ($action === 'update_product') {
+            $originalId = (int) ($_POST['original_id'] ?? 0);
             $id = (int) ($_POST['id'] ?? 0);
             $name = trim((string) ($_POST['name'] ?? ''));
             $oldPrice = (float) ($_POST['old_price'] ?? 0);
@@ -238,17 +239,27 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 $image = $currentImage;
             }
 
-            if ($id <= 0 || $name === '' || $image === '') {
+            $duplicateProduct = false;
+            if ($id > 0 && $id !== $originalId) {
+                $duplicateStmt = $pdo->prepare('SELECT id FROM upsale_products WHERE id = :id LIMIT 1');
+                $duplicateStmt->execute([':id' => $id]);
+                $duplicateProduct = $duplicateStmt->fetchColumn();
+            }
+
+            if ($originalId <= 0 || $id <= 0 || $name === '' || $image === '') {
                 $errors[] = 'Невірні дані для оновлення товару.';
+            } elseif ($duplicateProduct !== false) {
+                $errors[] = 'Товар з таким ID вже існує.';
             } else {
                 $stmt = $pdo->prepare(
                     'UPDATE upsale_products
-                     SET name = :name, old_price = :old_price, new_price = :new_price, image = :image, description = :description,
+                     SET id = :id, name = :name, old_price = :old_price, new_price = :new_price, image = :image, description = :description,
                          is_active = :is_active, is_razom = :is_razom, sort_order = :sort_order, updated_at = CURRENT_TIMESTAMP
-                     WHERE id = :id'
+                     WHERE id = :original_id'
                 );
                 $stmt->execute([
                     ':id' => $id,
+                    ':original_id' => $originalId,
                     ':name' => $name,
                     ':old_price' => $oldPrice,
                     ':new_price' => $newPrice,
@@ -853,10 +864,14 @@ $h = static function ($value): string {
                         <input type="hidden" name="csrf_token" value="<?= $h($csrf); ?>">
                         <input type="hidden" name="action" value="update_product">
                         <input type="hidden" name="active_tab" value="products-tab">
-                        <input type="hidden" name="id" id="edit-id" value="">
+                        <input type="hidden" name="original_id" id="edit-original-id" value="">
                         <input type="hidden" name="current_image" id="edit-current-image" value="">
 
                         <div class="row">
+                            <div>
+                                <label>ID товару</label>
+                                <input type="number" name="id" id="edit-id" min="1" step="1" required>
+                            </div>
                             <div>
                                 <label>Порядок</label>
                                 <input type="number" name="sort_order" id="edit-sort-order" min="0" step="1">
@@ -1088,6 +1103,7 @@ $h = static function ($value): string {
                 if (!editModal) return;
 
                 document.getElementById('edit-id').value = button.getAttribute('data-id') || '';
+                document.getElementById('edit-original-id').value = button.getAttribute('data-id') || '';
                 document.getElementById('edit-name').value = button.getAttribute('data-name') || '';
                 document.getElementById('edit-old-price').value = button.getAttribute('data-old-price') || '';
                 document.getElementById('edit-new-price').value = button.getAttribute('data-new-price') || '';
