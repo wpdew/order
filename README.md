@@ -265,3 +265,17 @@ These aliases are available:
 - `Razom` => `Wpdew\Order\Razom\Razom`
 
 You can still use namespaced classes directly.
+
+## 9) If move class to root 
+
+Change index end admin 
+
+```php
+require dirname(__DIR__) . '/vendor/autoload.php';
+```
+
+to 
+
+```php
+require './vendor/autoload.php';
+```
