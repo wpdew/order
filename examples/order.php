@@ -111,38 +111,12 @@ $h = static function ($value): string {
             --shadow: 0 24px 60px rgba(2, 6, 23, .45);
         }
         * { box-sizing: border-box; }
-        body {
-            margin: 0;
-            min-height: 100vh;
-            font-family: "Inter", sans-serif;
-            color: var(--text);
-            background: radial-gradient(1200px 700px at 15% 0%, #1f2937 0%, transparent 60%),
-                        radial-gradient(1200px 700px at 85% 20%, #111827 0%, transparent 60%),
-                        linear-gradient(180deg, var(--bg1), var(--bg2));
-            padding: 18px;
-        }
+        body { margin: 0;min-height: 100vh;font-family: "Inter", sans-serif;color: var(--text);background: radial-gradient(1200px 700px at 15% 0%, #1f2937 0%, transparent 60%),radial-gradient(1200px 700px at 85% 20%, #111827 0%, transparent 60%),linear-gradient(180deg, var(--bg1), var(--bg2));padding: 18px;}
         .wrap { width: min(1100px, 100%); margin: 0 auto; }
-        .card {
-            border: 1px solid var(--stroke);
-            border-radius: 24px;
-            background: var(--card);
-            box-shadow: var(--shadow);
-            overflow: hidden;
-            display: grid;
-            grid-template-columns: 1.15fr .85fr;
-        }
+        .card {border: 1px solid var(--stroke);border-radius: 24px;background: var(--card);box-shadow: var(--shadow);overflow: hidden;display: grid;grid-template-columns: 1.15fr .85fr;}
         .content { padding: 26px; }
-        .side {
-            border-left: 1px solid var(--stroke);
-            padding: 22px;
-            background: radial-gradient(800px 500px at 50% 20%, rgba(255,255,255,.06), transparent 60%);
-        }
-        .badge {
-            display: inline-flex; align-items: center; gap: 10px;
-            padding: 10px 12px; border-radius: 999px;
-            border: 1px solid var(--stroke); color: var(--muted);
-            font-weight: 600; font-size: 13px;
-        }
+        .side {border-left: 1px solid var(--stroke);padding: 22px;background: radial-gradient(800px 500px at 50% 20%, rgba(255,255,255,.06), transparent 60%);}
+        .badge {display: inline-flex; align-items: center; gap: 10px;padding: 10px 12px; border-radius: 999px;border: 1px solid var(--stroke); color: var(--muted);font-weight: 600; font-size: 13px;}
         .badge .dot { width: 9px; height: 9px; border-radius: 50%; background: linear-gradient(135deg, var(--b), var(--d)); }
         .title { margin: 14px 0 8px; font-size: clamp(26px, 3.1vw, 40px); line-height: 1.08; letter-spacing: -.02em; }
         .grad { background: linear-gradient(90deg, #a78bfa, #34d399, #60a5fa); -webkit-background-clip: text; color: transparent; }
@@ -153,11 +127,7 @@ $h = static function ($value): string {
         .label { color: var(--muted); font-size: 12px; margin-bottom: 6px; }
         .value { font-weight: 800; font-size: 15px; word-break: break-word; }
         .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
-        .btn {
-            border: 1px solid transparent; border-radius: 14px; padding: 12px 14px;
-            text-decoration: none; color: var(--text); font-weight: 800;
-            display: inline-flex; align-items: center; gap: 10px;
-        }
+        .btn {border: 1px solid transparent; border-radius: 14px; padding: 12px 14px;text-decoration: none; color: var(--text); font-weight: 800;display: inline-flex; align-items: center; gap: 10px;}
         .btn.primary { background: linear-gradient(135deg, rgba(124,58,237,.95), rgba(96,165,250,.75)); }
         .trust { margin-top: 14px; display: flex; flex-wrap: wrap; gap: 10px; }
         .trustItem { font-size: 12.5px; color: var(--muted); padding: 8px 10px; border-radius: 999px; border: 1px solid rgba(255,255,255,.12); background: rgba(0,0,0,.18); }
@@ -165,53 +135,25 @@ $h = static function ($value): string {
         .upsell-chosen { margin-top: 14px; border: 1px solid rgba(255,255,255,.14); border-radius: 14px; padding: 12px; background: rgba(0,0,0,.18); }
         .upsell-chosen h4 { margin: 0 0 8px; }
         .upsell-chosen ul { margin: 0; padding-left: 18px; color: var(--muted); }
-
-        .cardupsell {
-            width: min(1100px, 100%);
-            margin: 20px auto 0;
-            background: var(--card);
-            border: 1px solid var(--stroke);
-            border-radius: 24px;
-            box-shadow: var(--shadow);
-            overflow: hidden;
-        }
+        .cardupsell {width: min(1100px, 100%);margin: 20px auto 0;background: var(--card);border: 1px solid var(--stroke);border-radius: 24px;box-shadow: var(--shadow);overflow: hidden;}
         .upsell-content { padding: 22px; }
         .upsell-content .title { margin: 0 0 12px; font-size: 28px; }
         .product-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 20px; }
-        .product-card {
-            background: rgba(255,255,255,.06);
-            border: 1px solid var(--stroke);
-            border-radius: 12px;
-            padding: 16px;
-            text-align: center;
-        }
+        .product-card {background: rgba(255,255,255,.06);border: 1px solid var(--stroke);border-radius: 12px;padding: 16px;max-width: 300px;text-align: center;}
         .product-card img { width: 100%; max-height: 220px; object-fit: contain; border-radius: 8px; }
         .price-block { margin-top: 8px; font-size: 18px; }
         .original-price { text-decoration: line-through; color: var(--muted); margin-right: 8px; }
         .discounted-price { color: #86efac; font-weight: 700; }
-        .buy-button {
-            margin-top: 12px; padding: 10px 12px; width: 100%; min-height: 44px;
-            font-size: 16px; background-color: #2563eb; color: white; border: none; border-radius: 8px; cursor: pointer;
-        }
+        .buy-button {margin-top: 12px; padding: 10px 12px; width: 100%; min-height: 44px;font-size: 16px; background-color: #2563eb; color: white; border: none; border-radius: 8px; cursor: pointer;}
         .dropdown { border: 1px solid rgba(255,255,255,.15); border-radius: 8px; overflow: hidden; margin-top: 10px; text-align:left; }
         .dropdown-toggle { display: none; }
         .dropdown-label { display: flex; justify-content: space-between; align-items: center; padding: 6px 10px; font-weight: 600; cursor: pointer; }
         .dropdown-content { max-height: 0; overflow: hidden; transition: max-height .3s ease; }
         .dropdown-toggle:checked ~ .dropdown-content { max-height: 500px; }
         .dropdown-text { padding: 8px 10px 10px; line-height: 1.5; color: var(--muted); font-size: 14px; }
-
-        @media (max-width: 920px) {
-            .card { grid-template-columns: 1fr; }
-            .side { border-left: 0; border-top: 1px solid var(--stroke); }
-        }
-        @media (max-width: 520px) {
-            .content { padding: 22px 16px; }
-            .side { padding: 16px; }
-            .infoGrid { grid-template-columns: 1fr; }
-            .btn { width: 100%; justify-content: center; }
-        }
+        @media (max-width: 920px) {.card { grid-template-columns: 1fr; }.side { border-left: 0; border-top: 1px solid var(--stroke); }}
+        @media (max-width: 520px) {.content { padding: 22px 16px; }.side { padding: 16px; }.infoGrid { grid-template-columns: 1fr; }.btn { width: 100%; justify-content: center; }.miniCard{max-width: 310px;} .miniCard img { width: 100%; height: auto; }}
     </style>
-
 </head>
 <body>
 <main class="wrap">
