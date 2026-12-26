@@ -2,6 +2,7 @@
 
 $classMap = [
     'Wpdew\Order\Order' => 'Order',
+    'Wpdew\Order\Razom\Razom' => 'Razom',
 ];
 
 foreach ($classMap as $class => $alias) {
@@ -16,6 +17,10 @@ foreach ($classMap as $class => $alias) {
 
 if (\false) {
     class Order extends \Wpdew\Order\Order
+    {
+    }
+
+    class Razom extends \Wpdew\Order\Razom\Razom
     {
     }
 }

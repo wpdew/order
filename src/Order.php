@@ -118,7 +118,7 @@ class Order
         return $decoded;
     }
 
-    public function sendToLpCrm(string $token, string $url, array $dataarray): void
+    public function sendToLpCrm(string $token, string $url, array $dataarray, string $office = '1'): void
     {
         $products_list = array(
 			0 => array(
@@ -134,7 +134,7 @@ class Order
             'key' => $token,
             'order_id' => number_format(round(microtime(true) * 10), 0, '.', ''),
             'country' => 'UA',
-            'office' => '1',
+            'office' => $office,
             'products' => $products,
             'bayer_name' => $dataarray['name'],
             'phone' => $dataarray['phone'],
@@ -219,7 +219,7 @@ class Order
 		}
 
 		$result = json_decode($response);
-		if (!isset($response)) {
+		if (!is_object($result) && !is_array($result)) {
 			return [
 				'status' => 'error',
 				'message' => htmlspecialchars($response) ?? 'Unknown error from Magnetstore API'
@@ -512,6 +512,80 @@ class Order
         curl_close($ch);
 
         return $res;
+    }
+
+    public function sendToBayerStat(string $bayerStatUrl, array $dataarray): array
+    {
+        return $this->sendToGoogleSheets($bayerStatUrl, $dataarray);
+    }
+
+    public function sendToVoipTimeOrder(
+        string $apiKey,
+        string $crmUrl,
+        array $dataarray,
+        string $shopId = '1',
+        string $projectId = '1'
+    ): array {
+        $payload = [
+            'full_name' => $dataarray['name'] ?? 'Не вказано',
+            'price' => ((float) ($dataarray['product_price'] ?? 0)) * ((int) ($dataarray['count'] ?? 1)),
+            'phone' => $dataarray['phone'] ?? '',
+            'shop_id' => $shopId,
+            'project_id' => $projectId,
+            'comment' => $dataarray['comment'] ?? '',
+            'domain' => $dataarray['website'] ?? '',
+            'cart' => [
+                [
+                    'good_id' => $dataarray['product_id'] ?? '',
+                    'selling_price' => $dataarray['product_price'] ?? 0,
+                    'quantity' => (int) ($dataarray['count'] ?? 1),
+                ],
+            ],
+        ];
+
+        if (!empty($_SESSION['utms']['utm_source'])) {
+            $payload['utm_source'] = $_SESSION['utms']['utm_source'];
+        }
+        if (!empty($_SESSION['utms']['utm_medium'])) {
+            $payload['utm_medium'] = $_SESSION['utms']['utm_medium'];
+        }
+        if (!empty($_SESSION['utms']['utm_campaign'])) {
+            $payload['utm_campaign'] = $_SESSION['utms']['utm_campaign'];
+        }
+        if (!empty($_SESSION['utms']['utm_term'])) {
+            $payload['utm_term'] = $_SESSION['utms']['utm_term'];
+        }
+        if (!empty($_SESSION['utms']['utm_content'])) {
+            $payload['utm_content'] = $_SESSION['utms']['utm_content'];
+        }
+
+        $ch = curl_init(rtrim($crmUrl, '/') . '/api/v2/order/create');
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_POST => true,
+            CURLOPT_POSTFIELDS => json_encode($payload, JSON_UNESCAPED_UNICODE),
+            CURLOPT_HTTPHEADER => [
+                'Content-Type: application/json',
+                'Authorization: Bearer ' . $apiKey,
+            ],
+            CURLOPT_TIMEOUT => 30,
+        ]);
+        $response = curl_exec($ch);
+        $error = curl_error($ch);
+        $httpCode = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+
+        if ($response === false || $error !== '' || ($httpCode !== 200 && $httpCode !== 201)) {
+            return [
+                'status' => 'error',
+                'message' => 'VoipTime request failed: HTTP ' . $httpCode . ' ' . $error,
+            ];
+        }
+
+        return [
+            'status' => 'success',
+            'message' => 'Order sent successfully to VoipTime',
+        ];
     }
 	
 }
