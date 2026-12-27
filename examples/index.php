@@ -54,7 +54,7 @@ $_SESSION['tiktok'] = $tiktok;
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Order form example</title>
+    <title>Приклад форми</title>
     <style>
         body { font-family: Arial, sans-serif; background: #f5f7fb; color: #111; margin: 0; }
         .wrap { max-width: 560px; margin: 32px auto; background: #fff; padding: 24px; border-radius: 12px; }
@@ -64,13 +64,37 @@ $_SESSION['tiktok'] = $tiktok;
         input, select { padding: 10px; border: 1px solid #ccd2e0; border-radius: 8px; }
         button { padding: 10px 12px; border: 0; border-radius: 8px; background: #2158d9; color: #fff; cursor: pointer; }
         .hint { margin-top: 12px; color: #606b85; font-size: 13px; }
-        .frequently-bought { margin-top: 8px; border: 1px solid #d9e0ea; border-radius: 12px; padding: 14px; background: #fff; }
-        .frequently-bought h3 { margin: 0 0 12px; font-size: 18px; }
-        .upsell-item { display: grid; grid-template-columns: 56px 1fr auto; gap: 10px; align-items: center; border: 1px solid #e4e7ec; border-radius: 10px; padding: 8px; margin-bottom: 8px; }
-        .upsell-item img { width: 56px; height: 56px; object-fit: cover; border-radius: 8px; border: 1px solid #d0d7e2; }
-        .upsell-name { font-weight: 600; font-size: 14px; margin: 0; }
-        .upsell-price { font-size: 13px; color: #475467; margin-top: 2px; }
-        .upsell-total { margin-top: 8px; font-size: 14px; font-weight: 700; }
+        .frequently-bought {
+			--fb-bg: #ffffff;
+			--fb-surface: #f8fafc;
+			--fb-border: #e2e8f0;
+			--fb-text: #0f172a;
+			--fb-muted: #64748b;
+			--fb-accent: #16a34a;
+			--fb-accent-soft: #f0fdf4;
+			--fb-danger: #94a3b8;
+			margin: 20px 0;padding: 16px;background: var(--fb-surface);border: 1px solid var(--fb-border);border-radius: 16px;font-family: inherit;color: var(--fb-text);
+		}
+		.frequently-bought h3 {margin: 0 0 12px;font-size: 16px;font-weight: 700;line-height: 1.3;text-align: center;}
+		.upsell-item {display: grid;grid-template-columns: 56px 1fr auto;align-items: center;gap: 12px;padding: 10px 12px;margin-bottom: 8px;background: var(--fb-bg);border: 1px solid var(--fb-border);border-radius: 12px;cursor: pointer;transition: border-color 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease;user-select: none;}
+		.upsell-item:last-of-type {margin-bottom: 0;}
+		.upsell-item:hover {border-color: #cbd5e1;}
+		.upsell-item img {width: 56px;height: 56px;object-fit: cover;border-radius: 10px;border: 1px solid var(--fb-border);background: var(--fb-surface);display: block;}
+		.upsell-item > span {display: flex;flex-direction: column;gap: 4px;min-width: 0;}
+		.upsell-name {font-size: 14px;font-weight: 600;line-height: 1.3;color: var(--fb-text);white-space: nowrap;overflow: hidden;text-overflow: ellipsis;}
+		.upsell-price {display: flex;align-items: baseline;gap: 8px;font-size: 13px;}
+		.upsell-price s {color: var(--fb-danger);font-size: 12px;}
+		.upsell-price b {color: var(--fb-text);font-weight: 700;}
+		/* Переключатель (toggle) из самого чекбокса */
+		.upsell-checkbox {position: relative;appearance: none;-webkit-appearance: none;width: 46px;height: 26px;margin: 0;border-radius: 999px;background: #cbd5e1;cursor: pointer;flex-shrink: 0;transition: background-color 0.2s ease;}
+		.upsell-checkbox::after {content: "";position: absolute;top: 2px;left: 3px;width: 20px;height: 20px;border-radius: 50%;background: #ffffff;box-shadow: 0 1px 3px rgba(15, 23, 42, 0.25);transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1);}
+		.upsell-checkbox:checked {background: var(--fb-accent);}
+		.upsell-checkbox:checked::after {transform: translateX(20px);}
+		.upsell-checkbox:focus-visible {outline: 2px solid var(--fb-accent);outline-offset: 2px;}
+		/* Подсветка активной карточки через :has() */
+		.upsell-item:has(.upsell-checkbox:checked) {background: var(--fb-accent-soft);border-color: var(--fb-accent);box-shadow: 0 0 0 1px rgba(22, 163, 74, 0.15);}
+		.upsell-total {margin-top: 12px;padding-top: 12px;border-top: 1px dashed var(--fb-border);display: flex;justify-content: flex-start;align-items: center;font-size: 14px;font-weight: 600;color: var(--fb-muted);}
+		#upsell-total-value {color: var(--fb-text);font-size: 16px;font-weight: 700;padding: 0 10px;}
     </style>
 <?php if($fbp != ""){ ?>
 	<!-- Facebook Pixel Code -->
@@ -109,7 +133,7 @@ $_SESSION['tiktok'] = $tiktok;
 </head>
 <body>
 <main class="wrap">
-    <h1>Order form example</h1>
+    <h1>Приклад форми</h1>
     <form method="post" action="order.php">
         <input type="hidden" name="type" value="offer">
         <input type="hidden" name="product" value="Demo product">
@@ -122,17 +146,17 @@ $_SESSION['tiktok'] = $tiktok;
         <input type="hidden" name="upsells" id="upsells-field" value="[]">
 
         <label>
-            Name
-            <input name="name" required>
+            Ім'я
+            <input name="name" placeholder="Ім'я" required>
         </label>
 
         <label>
-            Phone
-            <input name="phone" required placeholder="+380501112233">
+            Телефон
+            <input name="phone" placeholder="+380 __ ___-__-__" required>
         </label>
 
         <label>
-            Count
+            Кількість
             <select name="comment" required>
                 <option value="" selected disabled>Оберіть кількість</option>
 				<option value="1 шт" data-productid="<?= $product_id; ?>" data-count="1" data-prise="<?= $price_new; ?>">1 шт - <?= $price_new; ?>грн</option>
@@ -168,7 +192,7 @@ $_SESSION['tiktok'] = $tiktok;
             </section>
         <?php endif; ?>
 
-        <button type="submit">Submit order</button>
+        <button type="submit">Замовити</button>
     </form>
     
 </main>
