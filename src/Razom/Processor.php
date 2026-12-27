@@ -118,6 +118,7 @@ class Processor
             'additional_4' => isset($request['additional_4']) ? (string) $request['additional_4'] : '',
             'email' => isset($request['email']) ? (string) $request['email'] : '',
             'website' => $website,
+            'user_key' => isset($request['user_key']) ? (string) $request['user_key'] : '',
             'upsells' => $upsells,
             'upsells_json' => $upsellsJson,
             'total_sum' => $totalSum,
@@ -158,7 +159,12 @@ class Processor
 
         if (isset($integrations['bayer_stat']['url']) && trim((string) $integrations['bayer_stat']['url']) !== '') {
             $results['bayer_stat'] = $this->safeCall(function () use ($integrations, $payload) {
-                return $this->order->sendToBayerStat((string) $integrations['bayer_stat']['url'], $payload);
+                $bayerPayload = $payload;
+                $configuredKey = trim((string) ($integrations['bayer_stat']['user_key'] ?? ''));
+                if ($configuredKey !== '') {
+                    $bayerPayload['user_key'] = $configuredKey;
+                }
+                return $this->order->sendToBayerStat((string) $integrations['bayer_stat']['url'], $bayerPayload);
             });
         }
 

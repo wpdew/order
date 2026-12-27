@@ -396,7 +396,7 @@ class Storage
             ['name' => 'keepin_crm', 'label' => 'KeepinCRM', 'settings' => ['token' => '']],
             ['name' => 'magnetstore', 'label' => 'Magnetstore', 'settings' => ['token' => '', 'tenant' => '']],
             ['name' => 'voiptime', 'label' => 'VoipTime CRM', 'settings' => ['api_key' => '', 'crm_url' => '', 'shop_id' => '1', 'project_id' => '1']],
-            ['name' => 'bayer_stat', 'label' => 'Bayer Stat', 'settings' => ['url' => '']],
+            ['name' => 'bayer_stat', 'label' => 'Bayer Stat', 'settings' => ['url' => '', 'user_key' => '']],
         ];
 
         $stmt = $pdo->prepare(

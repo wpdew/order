@@ -42,7 +42,13 @@ class Order
 	{
 		$txt = '';
 		foreach ($arrTg as $key => $value) {
-			$txt .= "<b>{$key}</b> {$value}\n";
+			$txt .= (string) $key . ' ' . (string) $value . "\n";
+		}
+		$txt = trim($txt);
+		if (function_exists('mb_substr')) {
+			$txt = mb_substr($txt, 0, 4096, 'UTF-8');
+		} elseif (strlen($txt) > 4096) {
+			$txt = substr($txt, 0, 4096);
 		}
 
 		$url = "https://api.telegram.org/bot{$tgtoken}/sendMessage";
@@ -51,21 +57,22 @@ class Order
 		curl_setopt_array($ch, [
 			CURLOPT_RETURNTRANSFER => true,
 			CURLOPT_POST => true,
-			CURLOPT_POSTFIELDS => [
+			CURLOPT_POSTFIELDS => http_build_query([
 				'chat_id' => $tgchatid,
-				'parse_mode' => 'HTML',
 				'text' => $txt
-			]
+			]),
+			CURLOPT_HTTPHEADER => ['Content-Type: application/x-www-form-urlencoded'],
+			CURLOPT_CONNECTTIMEOUT => 10,
+			CURLOPT_TIMEOUT => 15,
 		]);
 
 		$response = curl_exec($ch);
-		$http_code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+		$error = curl_error($ch);
+		$http_code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
 		curl_close($ch);
 
-		if ($http_code === 401) {
-			return ['status' => 'error', 'message' => 'Failed to connect to Telegram API'];
-		} elseif ($http_code !== 200) {
-			return ['status' => 'error', 'message' => 'Unexpected HTTP response code: ' . $http_code];
+		if ($response === false || $error !== '' || $http_code < 200 || $http_code >= 300) {
+			return ['status' => 'error', 'message' => 'Telegram sendMessage failed: HTTP ' . $http_code . ' ' . $error];
 		}
 
 		$result = json_decode($response, true);
@@ -120,13 +127,11 @@ class Order
 
     public function sendToLpCrm(string $token, string $url, array $dataarray, string $office = '1'): void
     {
-        $products_list = array(
-			0 => array(
-					'product_id' => $dataarray['product_id'],
-					'price'      => $dataarray['product_price'],
-					'count'      => $dataarray['count'],
-				),
-			);
+        $products_list = [[
+			'product_id' => $dataarray['product_id'],
+			'price' => $dataarray['product_price'],
+			'count' => $dataarray['count'],
+		]];
 
         if (!empty($dataarray['upsells']) && is_array($dataarray['upsells'])) {
             foreach ($dataarray['upsells'] as $upsell) {
@@ -141,41 +146,50 @@ class Order
             }
         }
 
-        $products = urlencode(serialize($products_list));
-        $sender = urlencode(serialize($_SERVER));
         $data = [
-            'key' => $token,
-            'order_id' => number_format(round(microtime(true) * 10), 0, '.', ''),
-            'country' => 'UA',
-            'office' => $office,
-            'products' => $products,
-            'bayer_name' => $dataarray['name'],
             'phone' => $dataarray['phone'],
-            'comment' => $dataarray['product_title'] . ' ' . $dataarray['comment'],
-            'payment' => $dataarray['payment'],
-            'delivery' => $dataarray['delivery'],
-            'delivery_adress' => $dataarray['delivery_adress'],
-            'sender' => $sender,
-            'utm_source' => $_SESSION['utms']['utm_source'] ?? '',
-            'utm_medium' => $_SESSION['utms']['utm_medium'] ?? '',
-            'utm_term' => $_SESSION['utms']['utm_term'] ?? '',
-            'utm_content' => $_SESSION['utms']['utm_content'] ?? '',
-            'utm_campaign' => $_SESSION['utms']['utm_campaign'] ?? '',
+            'bayer_name' => $dataarray['name'],
+            'email' => $dataarray['email'] ?? '',
+            'comment' => ($dataarray['product_title'] ?? '') . ' ' . ($dataarray['comment'] ?? ''),
+            'site' => $dataarray['website'] ?? ($_SERVER['SERVER_NAME'] ?? ''),
+            'ip' => $dataarray['ip_address'] ?? ($_SERVER['REMOTE_ADDR'] ?? ''),
+            'country' => 'UA',
+            'office' => (int) $office,
+            'delivery' => $dataarray['delivery'] ?? '',
+            'payment' => $dataarray['payment'] ?? '',
+            'delivery_adress' => $dataarray['delivery_adress'] ?? '',
             'additional_1' => $dataarray['additional_1'] ?? '',
             'additional_2' => $dataarray['additional_2'] ?? '',
             'additional_3' => $dataarray['additional_3'] ?? '',
-            'additional_4' => $dataarray['additional_4'] ?? ''
+            'additional_4' => $dataarray['additional_4'] ?? '',
+            'products' => $products_list,
+            'utm_source' => $dataarray['utm_source'] ?? ($_SESSION['utms']['utm_source'] ?? ''),
+            'utm_medium' => $dataarray['utm_medium'] ?? ($_SESSION['utms']['utm_medium'] ?? ''),
+            'utm_term' => $dataarray['utm_term'] ?? ($_SESSION['utms']['utm_term'] ?? ''),
+            'utm_content' => $dataarray['utm_content'] ?? ($_SESSION['utms']['utm_content'] ?? ''),
+            'utm_campaign' => $dataarray['utm_campaign'] ?? ($_SESSION['utms']['utm_campaign'] ?? ''),
         ];
 
-        $ch = curl_init("{$url}/api/addNewOrder.html");
-        curl_setopt($ch, CURLOPT_POST, true);
-        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-        curl_setopt($ch, CURLOPT_POSTFIELDS, $data);
+        $ch = curl_init(rtrim($url, '/') . '/api/v2/addNewOrder');
+        curl_setopt_array($ch, [
+            CURLOPT_POST => true,
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT => 15,
+            CURLOPT_HTTPHEADER => [
+                'Content-Type: application/json',
+                'Authorization: Bearer ' . $token,
+            ],
+            CURLOPT_POSTFIELDS => json_encode($data, JSON_UNESCAPED_UNICODE),
+        ]);
         $response = curl_exec($ch);
         if ($response === false) {
             throw new Exception('LPCRM request failed: ' . curl_error($ch));
         }
+        $httpCode = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
         curl_close($ch);
+        if ($httpCode !== 201 && $httpCode !== 409) {
+            throw new Exception('LPCRM request failed: HTTP ' . $httpCode);
+        }
     }
 
     public function sendToMagnetstore(string $token, string $tenant, array $data): array
@@ -288,16 +302,47 @@ class Order
             "products" => $products,
             "comment" => $data['comment'],
             "fName" => $data['name'],
+            "lName" => "",
+            "mName" => "",
             "phone" => $data['phone'],
+            "email" => $data['email'] ?? "",
             "con_comment" => $data['comment'],
-            "novaposhta" => [],
-            "ukrposhta" => [],
-            "prodex24source" => $_SESSION['utms']['utm_source'] ?? '',
-            "prodex24medium" => $_SESSION['utms']['utm_medium'] ?? '',
-            "prodex24campaign" => $_SESSION['utms']['utm_campaign'] ?? '',
-            "prodex24content" => $_SESSION['utms']['utm_content'] ?? '',
-            "prodex24term" => $_SESSION['utms']['utm_term'] ?? '',
-            "prodex24page" => $_SERVER['HTTP_REFERER'] ?? ''
+            "shipping_method" => "",
+            "payment_method" => "",
+            "shipping_address" => "",
+            "novaposhta" => [
+                "ServiceType" => "",
+                "payer" => "",
+                "area" => "",
+                "region" => "",
+                "city" => "",
+                "cityNameFormat" => "",
+                "WarehouseNumber" => "",
+                "Street" => "",
+                "BuildingNumber" => "",
+                "Flat" => "",
+            ],
+            "ukrposhta" => [
+                "ServiceType" => "",
+                "payer" => "",
+                "type" => "",
+                "city" => "",
+                "WarehouseNumber" => "",
+                "Street" => "",
+                "BuildingNumber" => "",
+                "Flat" => "",
+            ],
+            "sajt" => "",
+            "organizationId" => "",
+            "shipping_costs" => "",
+            "stockId" => "",
+            "utmSourceFull" => $data['utm_source'] ?? ($_SESSION['utms']['utm_source'] ?? ''),
+            "utmSource" => $data['utm_source'] ?? ($_SESSION['utms']['utm_source'] ?? ''),
+            "utmMedium" => $data['utm_medium'] ?? ($_SESSION['utms']['utm_medium'] ?? ''),
+            "utmCampaign" => $data['utm_campaign'] ?? ($_SESSION['utms']['utm_campaign'] ?? ''),
+            "utmContent" => $data['utm_content'] ?? ($_SESSION['utms']['utm_content'] ?? ''),
+            "utmTerm" => $data['utm_term'] ?? ($_SESSION['utms']['utm_term'] ?? ''),
+            "utmPage" => $_SERVER['HTTP_REFERER'] ?? '',
         ];
 
         $ch = curl_init($url);
@@ -448,18 +493,30 @@ class Order
 
         $payload = [
             'key' => $token,
-            'order_id' => number_format(round(microtime(true) * 10), 0, '.', ''),
+            'order_id' => number_format(round(microtime(true) * 10), 0, '.', '') . rand(10000, 99999),
             'country' => 'UA',
             'office' => $office,
             'products' => urlencode(serialize($products)),
             'bayer_name' => $data['name'],
             'phone' => $data['phone'],
+            'email' => $data['email'] ?? '',
             'comment' => $data['comment'],
-            'payment' => '1',
-            'sender' => urlencode(serialize($_SERVER))
+            'delivery' => $data['delivery'] ?? '1',
+            'delivery_adress' => $data['delivery_adress'] ?? 'Київ, вул. Хрещатик 1',
+            'payment' => $data['payment'] ?? '1',
+            'site_url' => $data['website'] ?? ($_SERVER['SERVER_NAME'] ?? ''),
+            'utm_source' => $data['utm_source'] ?? ($_SESSION['utms']['utm_source'] ?? ''),
+            'utm_medium' => $data['utm_medium'] ?? ($_SESSION['utms']['utm_medium'] ?? ''),
+            'utm_campaign' => $data['utm_campaign'] ?? ($_SESSION['utms']['utm_campaign'] ?? ''),
+            'utm_term' => $data['utm_term'] ?? ($_SESSION['utms']['utm_term'] ?? ''),
+            'utm_content' => $data['utm_content'] ?? ($_SESSION['utms']['utm_content'] ?? ''),
+            'additional_1' => $data['additional_1'] ?? '',
+            'additional_2' => $data['additional_2'] ?? '',
+            'additional_3' => $data['additional_3'] ?? '',
+            'additional_4' => $data['additional_4'] ?? '',
         ];
 
-        $ch = curl_init("{$url}order/inc/api.php");
+        $ch = curl_init(rtrim($url, '/') . '/api/addNewOrder.html');
         curl_setopt_array($ch, [
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_POST => true,
